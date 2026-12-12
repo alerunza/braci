@@ -1,0 +1,6 @@
+{"kind":"run","version":1,"run_id":"synthetic-demo","source":"synthetic"}
+{"kind":"lookup","id":0,"layer":3,"path":"host","requests":2,"hits":1,"misses":1,"cpu_misses":0,"upload_bytes":128}
+{"kind":"copy","id":1,"clock":"gpu:0","queue":"transfer","begin_ns":10,"end_ns":60,"direction":"h2d","bytes":128,"transfer":"fill-1"}
+{"kind":"compute","id":2,"clock":"gpu:0","queue":"compute","begin_ns":20,"end_ns":45}
+{"kind":"gpu_dependency_gap","id":3,"clock":"gpu:0","queue":"compute","begin_ns":45,"end_ns":60,"dependency":"fill-1"}
+{"kind":"host_wait","id":4,"clock":"host","begin_ns":0,"end_ns":100}

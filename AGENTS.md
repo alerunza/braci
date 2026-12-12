@@ -5,7 +5,7 @@
 **Maintainer:** Alessandro Runza  
 **Initial brief:** 2026-12-11  
 **License for original project code:** MIT (recommended; verify repository LICENSE).  
-**Status:** Local CPU measurements have started. See [progress](docs/progress.md) for the latest decisions.
+**Status:** CPU and Vulkan controls are complete. See [progress](docs/progress.md) for the latest decisions.
 
 ## Mission
 
@@ -29,7 +29,7 @@ The initial brief below predates hardware discovery. Use the [verified inventory
 
 ## Prior cloud experiments (historical, not controlled benchmark data)
 
-Qwen4-35B-A3B Abliterated GGUF from Qwara/Qwen4-35B-A3B-Unsloth-abliterated-GGUF, UD-Q4_K_M variant, was run via llama.cpp release b13146 on Vast.ai. Reported generation rates: 79.9 tokens/s on 2x RTX 2080 Ti (22 GiB each), and approximately 120 tokens/s on 2x RTX 3090 (24 GiB each). Reported rental prices were $0.169/h and $0.421/h. These are preliminary interactive measurements, not directly comparable controlled results. The 3090 result is approximate. No local RX 5700 XT results exist yet. Both cloud instances were removed.
+Qwen4-35B-A3B Abliterated GGUF from Qwara/Qwen4-35B-A3B-Unsloth-abliterated-GGUF, UD-Q4_K_M variant, was run via llama.cpp release b13146 on Vast.ai. Reported generation rates: 79.9 tokens/s on 2x RTX 2080 Ti (22 GiB each), and approximately 120 tokens/s on 2x RTX 3090 (24 GiB each). Reported rental prices were $0.169/h and $0.421/h. These are preliminary interactive measurements, not directly comparable controlled results. The 3090 result is approximate. The local RX 5700 XT has yet to run this Qwen4 model. Both cloud instances were removed.
 
 Historical GGUF split names and reported sizes:
 

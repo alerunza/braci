@@ -173,7 +173,7 @@ Each directory in [results/raw](../results/raw/) contains a UTC session ID.
 | `session.json` | Stage, version, OS kernel and configuration including revisions, hash, CPU sets and requested sample interval |
 | `runs.jsonl` | One row per child with run ID, UTC start, argument vector, stdout, metrics and any answer check. Replace literal `$AI_ROOT` with the workspace path |
 | `<label>.txt` | Sanitized stderr, including warnings and timings, named for the last part of the run ID |
-| `bench.jsonl` | Sweep only. One row per workload with the upstream fields and run ID. Paired samples_ns and samples_ts give duration in ns and tokens/s |
+| `bench.jsonl` | Sweep and reference stages. One row per workload with the upstream fields and run ID. Paired samples_ns and samples_ts give duration in ns and tokens/s |
 
 Metrics span each entire process, including warm-ups. Wall time runs from launch
 through exit. First stdout measures time to the first byte, including startup

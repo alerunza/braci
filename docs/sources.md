@@ -3,8 +3,9 @@
 Reviewed 2026-12-12 CET. GitHub links pin the exact source reviewed.
 Release labels are the GitHub latest-release endpoint responses, independent
 of these branch commits. All four repositories reported MIT for their code.
-Phase 0 involved source inspection only. [Phase 1A](cpu-baseline.md) uses the
-pinned llama.cpp CPU build. Check bundled licenses before distribution.
+Phase 0 involved source inspection only. [Phase 1A](cpu-baseline.md) and
+[Phase 1B](vulkan-baseline.md) use the same pinned llama.cpp revision.
+Check bundled licenses before distribution.
 
 ## Backends
 
@@ -15,7 +16,7 @@ pinned llama.cpp CPU build. Check bundled licenses before distribution.
   The [backend](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/ggml/src/ggml-vulkan/ggml-vulkan.cpp) recognizes RDNA 1.
   The [architecture table](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-arch.cpp) includes qwen2 and qwen4exp.
   See [CLI options](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/tools/cli/README.md) and [benchmark definitions](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/tools/llama-bench/README.md).
-  Local Vulkan execution and qwen4exp operator coverage remain untested.
+  The qwen2 control ran on RADV. Local qwen4exp operator coverage remains untested.
 - **[Strata](https://github.com/Niko1221/Strata/blob/7db50583baa0cb355bcb156cd51651260c771546/README.md)**, latest release endpoint `v0.2.29`.
   Its [older GPU guide](https://github.com/Niko1221/Strata/blob/7db50583baa0cb355bcb156cd51651260c771546/docs/OLDER_GPUS.md) explicitly discusses a manual
   HIP build targeting gfx1010 with ROCm 7.14 community wheels. This differs
@@ -38,6 +39,21 @@ vary with system load. Arch lists
 [vulkan-headers](https://archlinux.org/packages/extra/any/vulkan-headers/files/)
 and [spirv-headers](https://archlinux.org/packages/extra/any/spirv-headers/files/)
 at `1:1.4.363.0-1` during review. Recheck Omarchy package versions before any change.
+
+### Vulkan build inputs
+
+Phase 1B used the [Omarchy mirror](https://stable-mirror.omarchy.org/extra/os/x86_64/)
+and the local repository database. The query
+`pacman -Sp --print-format '%n %f %h %l' vulkan-headers spirv-headers`
+provided the filenames, SHA-256 values and URLs. The
+[header script](../scripts/fetch-vulkan-headers.sh) pins these inputs.
+It extracts headers, CMake files and license notices to a private build
+prefix. No package hooks run. These rolling mirror URLs may expire.
+
+| Archive | SHA-256 | Package license metadata |
+| --- | --- | --- |
+| vulkan-headers-1:1.4.363.0-1-any.pkg.tar.zst | `574e320444b0eac2479f2c3441c6d030176db572bca8a783bf2a67b808a11ebd` | Apache-2.0 OR MIT |
+| spirv-headers-1:1.4.363.0-1-any.pkg.tar.zst | `54288e96d60ba9c3669ae92de6ad136c00be3c930745b6d8d81d1a7ae9ea87c6` | MIT |
 
 ## Weight manifests
 

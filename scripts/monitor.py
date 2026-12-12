@@ -34,13 +34,37 @@ def sensors(cpus):
         if name == "amdgpu":
             paths["gpu_power_uw"] = dev / "power1_average"
             paths["gpu_edge_mc"] = dev / "temp1_input"
+            paths["gpu_junction_mc"] = dev / "temp2_input"
             paths["gpu_clock_hz"] = dev / "freq1_input"
             for field in ("mem_info_vram_used", "mem_info_gtt_used", "gpu_busy_percent"):
                 paths[field] = dev / "device" / field
     return paths
 
 
-def measure(command, env, cpus, interval, cache):
+def sample_drm(proc, metrics):
+    """Keep per-client high water marks, ignoring duplicate DRM file descriptors."""
+    for info in (proc / "fdinfo").iterdir():
+        try:
+            data = info.read_text()
+        except OSError:
+            continue
+        if "drm-driver:" not in data or "amdgpu" not in data:
+            continue
+        for line in data.splitlines():
+            field, _, value = line.partition(":")
+            parts = value.split()
+            if len(parts) != 2 or not parts[0].isdigit():
+                continue
+            if field in ("drm-memory-vram", "drm-resident-vram", "drm-memory-gtt") and parts[1] == "KiB":
+                name = "peak_" + field.replace("-", "_") + "_kib"
+            elif field in ("drm-engine-compute", "drm-engine-gfx") and parts[1] == "ns":
+                name = "sampled_" + field.replace("-", "_") + "_ns"
+            else:
+                continue
+            metrics[name] = max(metrics.get(name, 0), int(parts[0]))
+
+
+def measure(command, env, cpus, interval, cache, *, gpu=False):
     """Report child resource usage and sampled system extrema over one invocation."""
     available, swap = memory()
     if available < 4 * 1024**2:
@@ -49,6 +73,14 @@ def measure(command, env, cpus, interval, cache):
     stop = threading.Event()
     metrics = dict(min_available_kib=available, initial_swap_kib=swap,
                    peak_swap_kib=swap, samples=0, stop_reason=None)
+    initial = total = None
+    if "mem_info_vram_used" in paths:
+        vram = paths["mem_info_vram_used"]
+        total = read_number(vram.with_name("mem_info_vram_total"))
+        initial = read_number(vram)
+        metrics.update(initial_vram_bytes=initial, total_vram_bytes=total)
+    if gpu and (not total or initial is None or total - initial < 2 * 1024**3):
+        raise RuntimeError("Need readable AMD VRAM counters and 2 GiB free for this control")
     pinned = set()
 
     def sample():
@@ -63,10 +95,16 @@ def measure(command, env, cpus, interval, cache):
                 return
             for key, path in paths.items():
                 value = read_number(path)
+                if gpu and key == "mem_info_vram_used" and (value is None or total - value < 1024**3):
+                    metrics["stop_reason"] = "VRAM margin below 1 GiB or counter unavailable"
+                    child.terminate()
+                    return
                 if value is not None:
                     field = "peak_" + ("cpu_khz" if key.endswith("_khz") else key)
                     metrics[field] = max(metrics.get(field, value), value)
             try:
+                if total:
+                    sample_drm(proc, metrics)
                 for line in (proc / "io").read_text().splitlines():
                     if line.startswith("read_bytes:"):
                         metrics["sampled_read_bytes"] = int(line.split()[1])

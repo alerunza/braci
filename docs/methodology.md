@@ -49,7 +49,7 @@ layer sizes and architecture metadata before predicting a working set.
    SHA-256, load at 8192 tokens, one sequence, six threads, no GPU offload.
    Check for coherent output and a known-answer prompt. Record baseline memory
    and timing. This small control tests the pipeline only.
-2. **Vulkan control.** Resolve the two missing header packages after review.
+2. **[Vulkan control](vulkan-baseline.md).** Use local copies of the missing headers.
    Rebuild the same revision with Vulkan, list devices and verify the actual
    RADV selection. Repeat the CPU case in that binary, then offload the
    control fully. Check logs, VRAM and task outputs for fallback or errors.
@@ -82,12 +82,13 @@ growth, sustained paging stalls, driver errors or loss of desktop responsiveness
 
 ## Build isolation
 
-The [CPU build script](../scripts/build-llama.sh) pins the checkout, compiler
+The [build script](../scripts/build-llama.sh) pins the checkout, compiler
 options and targets. Keep the CMake cache and compile commands with the build
 outside the repository. Record the compiler and binary versions, check the
 installed help and list available devices before each experiment.
 
-For the second build use `build-vulkan` and `-DGGML_VULKAN=ON`.
+For the second build use `bash scripts/build-llama.sh vulkan`. This sets
+`-DGGML_VULKAN=ON` and uses a separate build directory.
 Check `llama-cli --list-devices` and the installed help before selecting
 `--device none -ngl 0` or the Vulkan device. Set context explicitly with
 `-c 8192`. Log effective settings, including any automatic fit adjustments.

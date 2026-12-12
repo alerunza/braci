@@ -1,5 +1,46 @@
 # Progress
 
+## 2026-12-12 · Phase 2A Q4 acquisition
+
+Approved download at revision `987ba302abee8db97868336d394f06eb517776a1`.
+Rechecked the [manifest](sources.md#weight-manifests) and Btrfs free space
+(199,305,773,056 bytes). Ran `bash scripts/fetch-qwen4.sh` from 21:19:39
+to 22:00:41 UTC using curl 8.23.0 and GNU sha256sum 9.12. Both [local
+shards](phase-2a.md#verified-download) passed byte count and full SHA-256
+checks. Python 3.14.10 independently rehashed the final files against the
+revision-specific API and both prefixes against the directory inventory.
+Total 35,184,587,040 bytes. No partial files remain.
+
+At 22:01:10 UTC, `df -B1` showed 163,959,017,472 bytes available.
+The [resource probes](phase-2a.md#reproduction) showed 26,998,848 KiB
+MemAvailable, no swap in use and 6,727,950,336 bytes of main Vulkan budget
+(6.27 GiB). This fell below the proposed 6.4 GiB GPU threshold. Recheck
+both margins before any monitored load. No model execution or system changes.
+
+## 2026-12-12 · Phase 2A graph sizing
+
+Started at `4520166` with a clean tree. Rechecked the [Phase 2A probes](phase-2a.md#reproduction)
+at 15:28 UTC. Available host memory was 21.78 GiB with no swap in use.
+Main Vulkan budget was 6.42 GiB. The GGUF directory inventory reproduced
+byte for byte. Verified stock llama.cpp at `441c2309d1ba6f28b2d493b23e308e68211c081c`.
+
+- With Python 3.14.10 and g++ 16.2.1, linked an isolated diagnostic
+  against the unchanged Phase 1B libraries. The initial link missed
+  `ggml_backend_buft_name`. Explicitly linking `libggml-base` fixed it.
+  The root cgroup had no memory.max file. No cgroup allowance was inferred.
+- Ran `python3 -B scripts/size-qwen4.py` using sealed directory-only
+  descriptors and stock no-allocation sizing. Expanded the initial three
+  placements to nine plans including host buffer and repacking controls.
+  Repeated the [final CSV](../results/inventory/2026-12-12-qwen4-sizing.csv)
+  with an exact diff. All context totals matched 263.09375 MiB.
+- [Eight requested GPU layers](phase-2a.md#graph-sizing-without-weights)
+  balance host and device slack. The two-copy stress scenario leaves
+  only 0.118 GiB above the host reserve before unmodeled growth.
+  Require fresh headroom before any load. These are plans, not peaks.
+- No complete model, inference, package installation, runtime modification
+  or system changes. Await explicit acquisition approval, then verify both
+  full hashes. Keep Phase 2B separate.
+
 ## 2026-12-12 · Related work during Phase 2A
 
 Started at `845dfb2`. [The source audit](related-work.md) pins Betelgeuse,

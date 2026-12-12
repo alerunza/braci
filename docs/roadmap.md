@@ -27,7 +27,7 @@ agree on a different primary metric and threshold before evaluation.
 | 0 · Complete | What can we use? | [Inventory](../results/inventory/2026-12-12.md), resource limits and driver checks |
 | 1A · Complete | Does the CPU measurement pipeline work? | [Thread sweep and task checks](cpu-baseline.md). Six threads selected for the control |
 | 1B · Complete | Does Vulkan actually run the control? | [Matched comparison](vulkan-baseline.md). Both placements failed the two longer C lookups |
-| 2A · In progress | Can we load the Q4 target safely? | [Tensor inventory and allocation budget](phase-2a.md). Resolve startup and compute margins, then seek download approval |
+| 2A · In progress | Can we load the Q4 target safely? | [Tensor inventory and allocation budget](phase-2a.md). Both files verified. Recheck startup headroom before loading |
 | 2B | Can we reproduce one stable local run? | Verify both hashes, placement and lazy reads, then repeat a short known-answer task at 8K with resource and latency logs. Preserve failures |
 | 3 | What can existing software achieve? | Tune stock with a fixed search budget. Freeze the best eligible configuration and document applicable alternatives in [related work](related-work.md) |
 | 4 | Where does time or energy actually go? | Profile the frozen baseline. Quantify one unresolved cost, its variability, profiler overhead and the largest plausible gain |

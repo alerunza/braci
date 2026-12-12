@@ -16,8 +16,9 @@ These controls establish the measurement procedure. No original optimization
 has been proposed for approval or validated.
 
 **Current phase · 2A.** We inspected both Qwen4 Q4 weight directories.
-Storage fits one copy. Startup memory and temporary allocations still need
-verification before a full download or local inference. The proposed research
+A metadata-only Vulkan simulation favors eight requested GPU layers for
+an initial fit check. Both Q4 files passed size and SHA-256 verification.
+Startup still requires a fresh memory check. No local Qwen4 inference has run. The proposed research
 target is a 20% gain in steady-state generation over tuned stock software,
 subject to maintainer agreement and quality, resource and energy checks.
 

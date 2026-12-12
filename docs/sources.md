@@ -59,8 +59,8 @@ prefix. No package hooks run. These rolling mirror URLs may expire.
 
 Read the public Hugging Face model API (`GET /api/models/{owner}/{repo}?blobs=true`).
 Sizes and SHA-256 values come from upstream metadata. The control file passed
-local size and SHA-256 verification during Phase 1A. No complete Qwara files
-have been downloaded. Verify each file with `sha256sum` after approval.
+local size and SHA-256 verification during Phase 1A. Both Qwara UD-Q4_K_M
+shards passed the same checks during Phase 2A. Other variants remain untested.
 The cards declare Apache-2.0. Review base model terms before redistribution.
 
 **[Control](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/tree/ebb2015119c907b064c512bf053e945850b5875f)** — Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF,
@@ -118,8 +118,7 @@ The [GGUF constants](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28
 (18 bytes per 32 values). The tensor occupies 128 × 160003584 × 18 / 32 =
 11520258048 bytes. The 173-byte header rounds up to 192 bytes at the default
 32-byte alignment, matching the exact file length. [Phase 2A](phase-2a.md)
-subsequently checked both tensor directories. Both full-file hashes still
-require local verification after download approval.
+subsequently checked both tensor directories and both full-file hashes.
 
 The [qwen4exp implementation](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/models/qwen4exp.cpp) marks this table
 with `TENSOR_READ_LAZY` and gathers selected rows. The

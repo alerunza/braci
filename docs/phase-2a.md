@@ -1,6 +1,12 @@
 # Phase 2A · Can Qwen4 Q4 fit on this machine?
 
-**Decision on 2026-12-12 · Hold the full download and inference.** Disk
+**Updated decision · 2026-12-12.** The [stock graph simulation](#graph-sizing-without-weights)
+informed the approved download. Both files passed verification. Keep inference on hold.
+Eight requested GPU layers offer the most balanced margins of the three
+placements examined. The sizing session's RAM sample fell below our proposed
+startup threshold. No full Q4 weights were needed for this estimate.
+
+**Initial screen at 11:18 UTC.** Disk
 space is sufficient. With the current desktop load, a fully populated
 first mapping would leave only 1.03 GiB before other allocations. We cannot
 yet bound startup and compute memory within the proposed reserves. A
@@ -12,8 +18,8 @@ screen, with no measured Qwen4 throughput or original intervention.
 Run ID `qwen4-q4-directory-20261212-01`. The [pinned Qwara artifact](sources.md#weight-manifests)
 is the community UD-Q4_K_M variant at `987ba302abee8db97868336d394f06eb517776a1`.
 The revision-specific [manifest](https://huggingface.co/api/models/Qwara/Qwen4-35B-A3B-Unsloth-abliterated-GGUF/revision/987ba302abee8db97868336d394f06eb517776a1?blobs=true)
-agrees with the recorded sizes and upstream SHA-256 values. Full-file
-verification remains pending. Identity with the historical cloud copy
+agrees with the recorded sizes and upstream SHA-256 values. Both full
+files passed verification on 2026-12-12. Identity with the historical cloud copy
 cannot be established from its filenames alone.
 
 The [inspection script](../scripts/inspect-qwen4.py) reads only the two
@@ -141,28 +147,102 @@ context on CPU and 46.28 MiB on GPU if placement holds.
   materialized. Allocation lifetimes and simultaneous scratch requirements
   remain unknown. The small-model control cannot size this graph.
 
+## Graph sizing without weights
+
+Run `qwen4-size-20261212T153047Z` used the existing Vulkan build at
+`441c2309d1ba6f28b2d493b23e308e68211c081c`. The control build lacks the
+standalone fit utility. Its [sizing logic](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/common/fit.cpp#L61-L101)
+sets `no_alloc` and load mode `none`. We call the same library APIs
+in a [temporary C++ client](../scripts/qwen4-size.cpp) without modifying
+the engine. The client never invokes token evaluation.
+
+The [Linux launcher](../scripts/size-qwen4.py) verifies both directory
+hashes and writes only the 11,006,752 metadata bytes to two anonymous
+memory files. The [loader checks tensor offsets against file length](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model-loader.h#L38-L48).
+Each descriptor has the logical length from the manifest, with an empty
+sparse payload region and write and size seals. These are sizing inputs
+only. No weight data is supplied or validated. The [model loader](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model.cpp#L2162-L2177)
+returns before reading tensors. The [context estimator](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-context.cpp#L4206-L4237)
+reports planned graph buffers. The process still uses real memory for
+metadata and driver initialization. This experiment cannot measure load
+peaks, cache residency, output quality or throughput.
+
+### Resource refresh and results
+
+At 15:28:39 UTC sequential probes returned 22,839,784 KiB MemAvailable
+(21.78 GiB), 8,388,604 KiB swap free out of the same total, 199,309,230,080
+bytes available on Btrfs (152.85 GiB left after one download) and
+1,430,200,320 of 8,573,157,376 bytes of dedicated VRAM in use. The main
+Vulkan budget was 6,891,274,240 bytes (6.42 GiB), zero probe usage.
+The host-visible system heap had a separate 16,625,672,192 byte budget.
+Do not add it to available RAM.
+
+[Raw estimates](../results/inventory/2026-12-12-qwen4-sizing.csv) contain
+one row per buffer for each combination of requested GPU layers (`ngl`),
+host buffer bypass (`no_host`) and extra CPU buffer types (`repack`).
+Flags are 0 or 1. The last three columns are estimated bytes for model,
+context and computation. Group by the first three columns. Only Vulkan0
+counts against the main device budget. Other rows count on the host.
+
+All nine plans give **263.09375 MiB** of context across devices, matching
+the independent estimate. Compute buffers add 219.64 MiB on Vulkan0 and
+4.27 MiB on Vulkan_Host. The table uses `--no-host --no-repack`, with
+host total excluding the mapped 11,520,258,048-byte embedding payload.
+Host slack subtracts the host total, both directories, 32 MiB for directly
+touched table pages and the 3 GiB reserve. GPU slack subtracts all Vulkan0
+rows and the 1 GiB reserve. All table values are GiB.
+
+| Requested GPU layers | Host total | Vulkan0 total | Host slack | GPU slack | Host slack with two extra 515.31 MiB copies |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 | 18.213 | 3.738 | 0.527 | 1.680 | −0.480 |
+| 8 | 17.616 | 4.336 | 1.125 | 1.082 | 0.118 |
+| 9 | 17.018 | 4.934 | 1.722 | 0.484 | 0.716 |
+
+### Why the loading mode matters
+
+- With `--load-mode none --lazy-mode on`, [mapping setup](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model-loader.cpp#L1592-L1615)
+  passes zero prefetch even when lazy weights require mappings. This
+  avoids [MAP_POPULATE](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-mmap.cpp#L710-L748). The lazy
+  [mapping branch](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model.cpp#L2067-L2096) must be confirmed
+  at actual startup. Abort if the table would be materialized.
+- The [non-mmap load order](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model.cpp#L2162-L2177) puts
+  device uploads first. [Ordinary host reads](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model-loader.cpp#L1882-L1939)
+  can go straight into allocated storage. The last column stress-tests
+  simultaneous loader and Vulkan staging on top of all planned buffers.
+  These lifetimes may overlap less in practice. File cache, runtime
+  objects, readahead and driver costs remain unbounded by this simulation.
+- With eight layers the default plan assigns 18,685,501,440 bytes to
+  Vulkan_Host model buffers, above the system heap budget. [CPU fallback](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/ggml/src/ggml-vulkan/ggml-vulkan.cpp#L15509-L15524)
+  exists but was not exercised. [Bypassing host buffers](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model.cpp#L1376-L1408)
+  leaves 7,247,757,312 bytes in CPU_REPACK with repacking enabled.
+  Disabling repacking moves those weights to ordinary CPU storage.
+  Choose this simpler path for the first check. Revisit speed in Phase 3.
+
+## Verified download
+
+After approval, `bash scripts/fetch-qwen4.sh` downloaded the two pinned
+shards to `~/ai/models/Qwen4-35B-A3B-Unsloth-abliterated-GGUF/` on the
+NVMe. Both sizes and full SHA-256 digests matched the [manifest](sources.md#weight-manifests).
+The files total 35,184,587,040 bytes. The [download script](../scripts/fetch-qwen4.sh)
+resumes short `.part` files, checks each file before renaming it and
+revalidates completed files on subsequent runs. It respects `AI_ROOT`.
+Run it only when authorized to fetch missing data. No model was loaded.
+
 ## Next decision
 
-1. Recheck budgets. Evaluate stock `--load-mode none --lazy-mode on` as
-   a candidate to avoid eager mapping of ordinary weights. The [loader](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model-loader.cpp#L1592-L1615)
-   can map lazy ranges independently, with [separate lazy buffers](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model.cpp#L2067-L2074).
-   Non-lazy weights may then occupy non-reclaimable process memory while
-   file cache and upload buffers coexist. Verify the actual path and cost.
-2. Check graph sizing before any inference. The upstream [fit utility](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/tools/fit-params/fit-params.cpp)
-   has a `--fit-print on` path using [no-allocation estimation](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/common/fit.cpp#L61-L101).
-   It is absent from both control tool sets. The [file loader](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-model-loader.h#L38-L48)
-   checks each tensor against the actual file length even during sizing.
-   The two prefixes alone cannot be passed to this utility as model files.
-   Do not substitute fabricated weights. Its estimates cannot certify peak
-   RSS or page residency. Seek approval for acquisition and sizing separately
-   from a load test after reviewing the memory assumptions.
-3. No full Q4 download without approval. Verify both SHA-256 values after
-   acquisition. Only proceed to Phase 2B if startup and execution both
-   respect the reserves with a credible bound. Check actual tensor placement,
-   cache sizes, lazy access and output. Stop on lost margins, swap growth,
-   sustained paging, allocation or driver errors, or an unresponsive desktop.
-   Otherwise defer Q4 and assess a verified smaller artifact as a distinct
-   baseline. Do not mount secondary drives or change system settings.
+1. Before a monitored load, require a fresh **23 GiB MemAvailable** and
+   **6.4 GiB main Vulkan budget** with no swap growth. These proposed
+   screening thresholds round up 21.664 GiB host and 5.336 GiB device
+   including reserves and the two-copy host scenario, leaving over 1 GiB
+   per side for unmodeled growth. Below either threshold, defer the load.
+2. Candidate settings for the next check are `-ngl 8 -c 8192 -b 64 -ub 64
+   -t 6 -tb 6 -fa off -ctk f16 -ctv f16 --fit off --load-mode none
+   --lazy-mode on --no-host --no-repack --no-warmup`. One sequence, no
+   speculation, no expert cache, at most 128 input and 128 output tokens
+   for the first Phase 2B task. Confirm lazy mapping, placement and actual
+   allocations. Stop on lost 3 GiB RAM or 1 GiB GPU reserve, swap growth,
+   sustained paging, driver errors or desktop degradation. Do not mount
+   secondary drives or change system settings.
 
 ## Reproduction
 
@@ -182,4 +262,18 @@ df -B1 --output=fstype,avail "$HOME/ai/models"
 cat /sys/class/drm/card1/device/mem_info_vram_{total,used}
 MESA_SHADER_CACHE_DISABLE=true vulkaninfo | grep -E '^\s*(size|usage|budget|maxMemoryAllocationSize|maxBufferSize) +='
 getconf PAGESIZE
+```
+
+
+### Reproduce the sizing CSV
+
+Linux, Python 3.14.10, g++ 16.2.1 and the existing Phase 1B Vulkan build.
+Each invocation requests both verified directory ranges again. The
+temporary client lives under `$AI_ROOT/cache/braci` (default root
+`~/ai`). Keep stderr local. A second full matrix reproduced the CSV
+byte for byte.
+
+```bash
+set -o pipefail
+python3 -B scripts/size-qwen4.py | diff -u results/inventory/2026-12-12-qwen4-sizing.csv -
 ```

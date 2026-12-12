@@ -1,5 +1,29 @@
 # Progress
 
+## 2026-12-12 · Related work during Phase 2A
+
+Started at `845dfb2`. [The source audit](related-work.md) pins Betelgeuse,
+BELLS, RDNA boosts, agentionai, PolyStrata and stock llama.cpp. Compared
+benchmark drivers, reports, implementations, licenses and open or closed
+upstream work. The reported 195.33 tokens/s came from speculative code
+completion with legacy KV. Evidence on the RX 5700 XT includes Qwen4
+HIP runs with different artifacts. No matching Qwara Q4 Vulkan run was
+identified.
+
+Used Git 2.56.1 (`git status -sb`, `git rev-parse HEAD`, `git grep`) and
+Python 3.14.10 (`urllib.request`, `json`, `hashlib`) to inspect public
+GitHub trees, selected raw files and issue data. Checked file paths, Git
+blob identities for the selected fork sources, links and `git diff --check`.
+See [review scope and reproduction](related-work.md#review-scope-and-reproduction).
+The agentionai latest-release lookup returned HTTP 404. Used its pinned
+branch tip. Public reports have not been independently reproduced here.
+
+The Q4 directory shows three routed weight sizes. Stock splits expert
+cache space by weight bytes. Whether a different split could reduce
+exposed waits remains unmeasured. No engine changes, new builds, model
+downloads or inference. Keep the [Phase 2A hold](phase-2a.md#next-decision)
+and assess non-eager startup, staging and graph memory next.
+
 ## 2026-12-12 · Phase 2A in progress
 
 Verified `main` and GitHub `main` at `3590aab` before work. Phase 1B is

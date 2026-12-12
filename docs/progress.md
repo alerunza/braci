@@ -1,5 +1,39 @@
 # Progress
 
+## 2026-12-12 · Phase 2A in progress
+
+Verified `main` and GitHub `main` at `3590aab` before work. Phase 1B is
+published. The revised AGENTS.md was already modified locally. Preserved
+the inventory and all CPU and Vulkan evidence without repeating those runs.
+
+The [new roadmap](roadmap.md) distinguishes practical use from the proposed
+research milestone. The control speedup belongs to stock Vulkan. We still
+need a tuned large-model baseline, a measured bottleneck, a [prior-work
+review](related-work.md) and an approved proposal before implementing a change.
+The [evaluation protocol](methodology.md) covers held-out tasks, controls,
+quality, energy, uncertainty, negative results and rollback.
+
+- [Phase 2A evidence and reproduction](phase-2a.md) records bounded HTTP
+  requests, the initial short read, the exact runtime revision, resource
+  probes and placement calculations. [Both GGUF directories](../results/inventory/2026-12-12-qwen4-q4.json)
+  reconcile to the manifest. The second file holds a single IQ4_NL table.
+  Selected-row prefetch is already part of the pinned runtime.
+- The snapshot gave 23.07 GiB available RAM and a 6.07 GiB main Vulkan
+  budget. A populated first mapping could miss the proposed RAM reserve.
+  Seven requested GPU layers are a sizing candidate only. Estimated 8K
+  context data occupy 263.09 MiB before allocator and compute overhead.
+- No complete weights, system changes, new builds, Qwen4 execution or
+  original optimization. The stock sizing tool checks full file lengths.
+- Reproduced the JSON byte for byte and independently recalculated the
+  five placement rows. An initial exact row-count check overlooked 498
+  padding rows. Verified that all 16 head ranges fit, following the upstream
+  rule. Mock responses confirmed rejection of full responses, unexpected
+  ranges and mismatched prefix hashes.
+
+Next, review non-eager startup, staging and scratch allowances. Seek approval
+before acquiring both shards for hash verification and sizing. Defer the
+first inference until startup and execution fit with conservative margins.
+
 ## 2026-12-12 · Phase 1B
 
 Started at `e207603`. The [Vulkan report](vulkan-baseline.md) links the raw
@@ -16,9 +50,8 @@ sessions, reproduction commands, tool versions, memory use and timing caveats.
   Both placements passed arithmetic and isolated C lookup. Both failed
   retrieval in the 512- and 2048-token listings on every repeat.
 
-Next, inspect first-shard Qwara Q4 metadata and estimate separate RAM and
-VRAM requirements at 8K. Check the embedding table access path and staging
-costs before requesting approval for any large download.
+The next question at the end of Phase 1B was whether Qwara Q4 could fit
+at 8K with separate RAM and VRAM budgets.
 
 ## 2026-12-12 · Phase 1A
 

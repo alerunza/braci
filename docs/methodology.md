@@ -1,11 +1,11 @@
-# First experiments on Navi 10
+# Experimental method
 
-The [inventory](../results/inventory/2026-12-12.md) and [upstream evidence](sources.md)
-inform the experiment order. The [CPU control](cpu-baseline.md) tests the
-measurement process first. A later question is whether selected reads of a
-large embedding table can preserve Q4 quality at usable latency on this host.
+The [roadmap](roadmap.md) separates local usability from the research
+milestone. The [CPU](cpu-baseline.md) and [Vulkan](vulkan-baseline.md)
+controls remain historical measurements. Follow the [Phase 2A analysis](phase-2a.md)
+for the current allocation decision.
 
-## What fits
+## Phase 0 screening estimates
 
 | Resource | Phase 0 evidence | Implication |
 | --- | --- | --- |
@@ -30,55 +30,28 @@ Full Q4 residency on the CPU exceeds the sampled available memory by
 5.51–6.69 GiB before context or scratch space. A GPU copy can still need
 host staging and mapped pages. Adding RAM and VRAM would hide these costs.
 
-**First Q4 hypothesis.** Use file-backed mapping (`--load-mode mmap`) and
-`--lazy-mode on` for the table in part 2. Linux can bring pages into memory
-when touched, cache them and reclaim clean pages under pressure. Reading a
-subset of rows leaves the stored values unchanged. Frequent misses could still
-make generation slow. The historical cloud run disabled lazy loading.
+Phase 0 suggested lazy loading the shared table. Phase 2A confirmed that
+selected-row prefetch is already implemented upstream. The size of part 1
+still matters during startup. Check actual allocations before inference.
 
-If all of part 1 were resident in RAM, the two samples would leave **4.04–5.22 GiB**
-before table pages, context, compute buffers, copies and any other growth.
-This is a screening calculation. Even a sparse mixture of experts can touch
-many different weights across tokens. Inspect the first shard's tensor types,
-layer sizes and architecture metadata before predicting a working set.
+## From feasibility to a baseline
 
-## Sequence and decision points
-
-1. **CPU control.** Use the pinned llama.cpp revision and
-   the official Qwen2.5-Coder 0.5B Q4_K_M file (491400064 bytes). Verify the
-   SHA-256, load at 8192 tokens, one sequence, six threads, no GPU offload.
-   Check for coherent output and a known-answer prompt. Record baseline memory
-   and timing. This small control tests the pipeline only.
-2. **[Vulkan control](vulkan-baseline.md).** Use local copies of the missing headers.
-   Rebuild the same revision with Vulkan, list devices and verify the actual
-   RADV selection. Repeat the CPU case in that binary, then offload the
-   control fully. Check logs, VRAM and task outputs for fallback or errors.
-   Keep the faster stable configuration for each workload. A small dense
-   model cannot predict speed for the larger MoE.
-3. **Q4 feasibility.** Before approving large downloads, inspect part 1 metadata
-   and estimate CPU and GPU weights, lazy pages, cache, temporary and staging
-   allocations separately at 8K. Use the runtime's sizing facilities if
-   available. Start with a conservative placement and short prompt only after
-   both budgets pass. Verify the table's lazy-read log, observed page faults,
-   disk reads and latency. Skip forced full residency if unsafe.
-4. **Tune one variable at a time.** Sweep offload in small steps within the
-   measured budget. Then compare 4, 6 and 12 threads, batch sizes and expert
-   placement separately. Keep Q4 if feasible. If it fails the memory or latency
-   criteria, check backend coverage for Q3_K_XL first, then IQ3 or a smaller
-   capable control. Repeat quality checks before accepting any tradeoff.
-5. **Follow the evidence.** Only compare disks if reads affect performance
-   and the secondary SSD can be used with permission. Keep identical file
-   hashes and report filesystem/encryption differences. Consider generic
-   QuarkStar Vulkan or isolated Strata HIP as separate comparisons. Increase
-   context to 16K and beyond only after 8K is stable. Defer local API,
-   tool calling and OpenCode integration.
-
-Proposed initial guardrails, subject to review. Plan for at least 3 GiB
-MemAvailable and 1 GiB spare on the main local Vulkan heap after estimated
-peaks. For example, 6.49 GiB minus 1 GiB leaves 5.49 GiB for **all** new
-allocations on that heap. Recheck immediately before each run. Skip a run if
-peak allocations cannot be bounded credibly. Stop on shrinking margins, swap
-growth, sustained paging stalls, driver errors or loss of desktop responsiveness.
+- Keep at least 3 GiB of available RAM and 1 GiB of main Vulkan heap budget
+  as proposed reserves. Recheck both before each run. Skip a run if peak
+  allocations cannot be bounded credibly. Stop on shrinking margins, swap
+  growth, sustained paging stalls, driver errors or loss of responsiveness.
+- Start at 8K with one sequence. Verify the exact artifacts, startup logs,
+  placement, cache types, initial short answer and stability before tuning.
+  Keep a lower-precision model or a different engine-specific weight layout
+  in a separate comparison. Distinguish official and modified variants.
+- Tune one variable at a time within a declared search budget. Consider
+  GPU layers, expert placement, 4/6/12 threads, batching and KV placement.
+  Verify support before testing Flash Attention, cache quantization or
+  speculative decoding. Measure acceptance rates and net cost where relevant.
+- Compare disks only if reads matter, with identical hashes and explicit
+  approval for secondary storage. Leave backups untouched. Increase context
+  beyond 8K only when stable. Defer localhost serving, tool calls and
+  isolated coding-agent trials until the model passes basic checks.
 
 ## Build isolation
 
@@ -87,7 +60,7 @@ options and targets. Keep the CMake cache and compile commands with the build
 outside the repository. Record the compiler and binary versions, check the
 installed help and list available devices before each experiment.
 
-For the second build use `bash scripts/build-llama.sh vulkan`. This sets
+To reproduce the second build use `bash scripts/build-llama.sh vulkan`. This sets
 `-DGGML_VULKAN=ON` and uses a separate build directory.
 Check `llama-cli --list-devices` and the installed help before selecting
 `--device none -ngl 0` or the Vulkan device. Set context explicitly with
@@ -116,3 +89,40 @@ Check `llama-cli --list-devices` and the installed help before selecting
   Use fixed chat, retrieval and unit-tested coding tasks. Report correctness
   alongside speed. Keep historical cloud observations separate. A provisional
   10 tokens/s decode target alone does not establish usability.
+
+## Evaluating an original intervention
+
+1. **Freeze the comparison.** Separate tuning prompts from held-out evaluation
+   tasks before searching. Record the stock revision, default if safe,
+   search space, trial budget, commands, selection rule and all exclusions.
+   Freeze the best eligible stock setup for each workload. Compare applicable
+   competing methods, the modified build and a disabled-feature control.
+2. **Agree on a primary outcome.** Before evaluation, pin the same machine,
+   weight hashes, quantization, workload, context of at least 8,192 tokens,
+   generation policy and comparable cache state. Define timing boundaries
+   and aggregation across tasks. The proposed decode criterion is
+   `modified tokens/s ÷ tuned stock tokens/s ≥ 1.20`. A 20% latency reduction
+   would instead require `modified time ÷ stock time ≤ 0.80`. Choose one
+   outcome with the maintainer before testing. Keep secondary metrics visible.
+3. **Set limits in advance.** Specify correctness and capability tolerances,
+   task checks, numerical or logit comparisons where appropriate, memory
+   and thermal limits, and allowed energy regression. Reject unstable,
+   swapping or out-of-memory trials as successful configurations and retain
+   the evidence. Use fresh coding tasks with unit tests and retrieval checks
+   alongside synthetic diagnostics. The published C controls are known cases.
+4. **Control variation.** Predeclare sample counts, stopping and exclusion
+   rules, a suitable uncertainty interval and the decision rule. Interleave
+   or randomize paired runs where feasible. Record load, clocks, power
+   settings and temperatures. Report counts, median and range, separating
+   run-to-run and workload variation. Increase final repetitions if the
+   exploratory variance requires it. Measure profiler overhead separately.
+5. **Account for the whole task.** Include policy work, initialization,
+   transfers, synchronization and fallback in end-to-end timings. Integrate
+   power over the same declared window and normalize joules by generated
+   tokens or successful tasks. Report failures and sensor scope. GPU watts
+   alone cannot establish whole-system energy parity. Mark unavailable
+   energy comparisons as unknown.
+6. **Keep the chain of evidence.** Link the approved proposal to the patch,
+   upstream base, build, run IDs and decision. Include ablations, unfavorable
+   workloads, regressions and rollbacks. Seek independent checks on another
+   model or machine where feasible and limit claims to measured conditions.

@@ -117,8 +117,9 @@ per_layer_token_embd.weight   ne=[128,160003584]   type=20   offset=0
 The [GGUF constants](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/gguf-py/gguf/constants.py) map type 20 to IQ4_NL
 (18 bytes per 32 values). The tensor occupies 128 × 160003584 × 18 / 32 =
 11520258048 bytes. The 173-byte header rounds up to 192 bytes at the default
-32-byte alignment, matching the exact file length. Part 00001's internal
-layout and checksums of both parts still need local verification.
+32-byte alignment, matching the exact file length. [Phase 2A](phase-2a.md)
+subsequently checked both tensor directories. Both full-file hashes still
+require local verification after download approval.
 
 The [qwen4exp implementation](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/models/qwen4exp.cpp) marks this table
 with `TENSOR_READ_LAZY` and gathers selected rows. The

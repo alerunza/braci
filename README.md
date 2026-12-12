@@ -15,13 +15,15 @@ six CPU threads. Both placements failed the same two code retrieval tasks.
 These controls establish the measurement procedure. No original optimization
 has been proposed for approval or validated.
 
-**Current phase · 2A.** We inspected both Qwen4 Q4 weight directories.
-A metadata-only Vulkan simulation favors eight requested GPU layers for
-an initial fit check. Both Q4 files passed size and SHA-256 verification.
-Startup still requires a fresh memory check. No local Qwen4 inference has run. The proposed research
-target is a 20% gain in steady-state generation over tuned stock software,
+**Phase 2B · First Qwen4 baseline.** Stock llama.cpp loaded the verified
+UD-Q4_K_M model with an 8,192-token context and seven requested GPU layers.
+Three launches returned 15/15 correct answers on short checks. Across nine
+repetitions of a 36-token prompt with 50 output tokens, median generation
+was 8.37 tokens/s. Full-context stability and quality remain open.
+The proposed research target is a 20% gain over tuned stock software,
 subject to maintainer agreement and quality, resource and energy checks.
 
+- [Phase 2B · Measurements, failed load and native MoE trace](docs/phase-2b.md)
 - [Research roadmap and decision criteria](docs/roadmap.md)
 - [Phase 2A · Qwen4 memory budget and blockers](docs/phase-2a.md)
 - [Related work and open comparisons](docs/related-work.md)

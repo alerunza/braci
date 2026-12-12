@@ -1,7 +1,7 @@
 # Phase 2A · Can Qwen4 Q4 fit on this machine?
 
 **Updated decision · 2026-12-12.** The [stock graph simulation](#graph-sizing-without-weights)
-informed the approved download. Both files passed verification. Keep inference on hold.
+informed the approved download. Both files passed verification. The subsequent [Phase 2B trial](phase-2b.md) used seven layers after a fresh budget check.
 Eight requested GPU layers offer the most balanced margins of the three
 placements examined. The sizing session's RAM sample fell below our proposed
 startup threshold. No full Q4 weights were needed for this estimate.
@@ -228,7 +228,7 @@ resumes short `.part` files, checks each file before renaming it and
 revalidates completed files on subsequent runs. It respects `AI_ROOT`.
 Run it only when authorized to fetch missing data. No model was loaded.
 
-## Next decision
+## Proposed transition at the end of Phase 2A
 
 1. Before a monitored load, require a fresh **23 GiB MemAvailable** and
    **6.4 GiB main Vulkan budget** with no swap growth. These proposed

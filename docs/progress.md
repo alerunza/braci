@@ -1,5 +1,26 @@
 # Progress
 
+## 2026-12-12 · Phase 2B short-run baseline
+
+Reverified both complete Q4 files with `bash scripts/fetch-qwen4.sh`.
+Reproduced the Phase 2A sizing CSV with an exact diff and published
+Phase 2A as `1c24940`. Kept the lab worktree separate.
+
+[Phase 2B](phase-2b.md) records the exact versions, commands, run IDs,
+raw counters, guard thresholds and timing definitions. With less GPU
+budget than the proposed eight-layer threshold, selected seven layers.
+The buffered load was aborted for memory stalls and swap growth. Three
+subsequent stock direct-I/O launches at 8K capacity passed 15/15 short
+checks without further swap growth. Median sequence decode reached
+8.37 tok/s, below the provisional 10 tok/s target. The separate block 39
+MCT1 diagnostic captured 51 lookups. Its output also matched exactly.
+
+The headless Vulkan probe warned about unavailable display variables
+but returned the required heap data. Verified guard conditions with
+synthetic counter inputs and rejected malformed MCT1 records. No runtime
+or hardware changes. Next, define a bounded Phase 3 stock tuning protocol
+before varying placement. Keep cache trace runs separate from speed tests.
+
 ## 2026-12-12 · Phase 2A Q4 acquisition
 
 Approved download at revision `987ba302abee8db97868336d394f06eb517776a1`.

@@ -2,8 +2,8 @@
 
 The [roadmap](roadmap.md) separates local usability from the research
 milestone. The [CPU](cpu-baseline.md) and [Vulkan](vulkan-baseline.md)
-controls remain historical measurements. Follow the [Phase 2A analysis](phase-2a.md)
-for the current allocation decision.
+controls remain historical measurements. See the [Phase 2A analysis](phase-2a.md)
+for sizing and the [Phase 2B trial](phase-2b.md) for the monitored load decision.
 
 ## Phase 0 screening estimates
 

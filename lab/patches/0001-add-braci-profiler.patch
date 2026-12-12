@@ -1,0 +1,560 @@
+diff --git a/ggml/src/braci-profile.h b/ggml/src/braci-profile.h
+new file mode 100644
+index 0000000..e509a48
+--- /dev/null
++++ b/ggml/src/braci-profile.h
+@@ -0,0 +1,84 @@
++#ifndef GGML_BRACI_PROFILE_H
++#define GGML_BRACI_PROFILE_H
++
++#include <chrono>
++#include <cinttypes>
++#include <cstdio>
++#include <cstdlib>
++#include <mutex>
++#include <string>
++
++namespace braci_profile {
++
++inline bool enabled() {
++    static const char * prefix = std::getenv("BRACI_PROFILE");
++    return prefix && *prefix;
++}
++
++inline uint64_t now_ns() {
++    using namespace std::chrono;
++    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
++}
++
++// One sink per component. Only fixed labels and numeric values are emitted.
++class sink {
++public:
++    explicit sink(const char * component, const char * source = "measured") {
++        if (!enabled()) {
++            return;
++        }
++        const std::string path = std::string(std::getenv("BRACI_PROFILE")) + "." + component + ".jsonl";
++        file = std::fopen(path.c_str(), "wx");
++        if (file) {
++            std::fprintf(file, "{\"kind\":\"run\",\"version\":1,\"run_id\":\"braci\","
++                               "\"source\":\"%s\",\"component\":\"%s\"}\n", source, component);
++        } else {
++            std::perror("braci profiler");
++        }
++    }
++
++    ~sink() {
++        if (file && std::fclose(file) != 0) {
++            std::perror("braci profiler");
++        }
++    }
++
++    explicit operator bool() const {
++        return file != nullptr;
++    }
++
++    template<typename... Args>
++    void event(const char * kind, const char * fields, Args... args) {
++        if (!file) {
++            return;
++        }
++        std::lock_guard<std::mutex> guard(mutex);
++        if (std::fprintf(file, "{\"kind\":\"%s\",\"id\":%" PRIu64 ",", kind, next_id++) < 0 ||
++            std::fprintf(file, fields, args...) < 0 || std::fputs("}\n", file) == EOF) {
++            if (!reported_error) {
++                std::perror("braci profiler");
++                reported_error = true;
++            }
++        }
++    }
++
++    void host_wait(const char * scope, uint64_t begin, uint64_t end, uint64_t lookup = UINT64_MAX) {
++        if (lookup == UINT64_MAX) {
++            event("host_wait", "\"clock\":\"host\",\"scope\":\"%s\",\"begin_ns\":%" PRIu64
++                  ",\"end_ns\":%" PRIu64, scope, begin, end);
++        } else {
++            event("host_wait", "\"clock\":\"host\",\"scope\":\"%s\",\"begin_ns\":%" PRIu64
++                  ",\"end_ns\":%" PRIu64 ",\"lookup\":%" PRIu64, scope, begin, end, lookup);
++        }
++    }
++
++private:
++    FILE * file = nullptr;
++    std::mutex mutex;
++    uint64_t next_id = 0;
++    bool reported_error = false;
++};
++
++} // namespace braci_profile
++
++#endif
+diff --git a/ggml/src/ggml-vulkan/braci-vulkan-profile.h b/ggml/src/ggml-vulkan/braci-vulkan-profile.h
+new file mode 100644
+index 0000000..69583c7
+--- /dev/null
++++ b/ggml/src/ggml-vulkan/braci-vulkan-profile.h
+@@ -0,0 +1,160 @@
++#ifndef GGML_BRACI_VULKAN_PROFILE_H
++#define GGML_BRACI_VULKAN_PROFILE_H
++
++#include "../braci-profile.h"
++#include <vulkan/vulkan_core.h>
++
++#include <array>
++#include <atomic>
++#include <memory>
++
++struct braci_vk_span {
++    const char * direction; // nullptr for a compute marker pair
++    uint64_t bytes;
++};
++
++struct braci_vk_queries {
++    static constexpr uint32_t capacity = 64;
++    VkQueryPool pool = VK_NULL_HANDLE;
++    std::array<braci_vk_span, capacity> spans;
++    uint32_t count = 0;
++    uint32_t compute_count = 0;
++    uint32_t dropped_compute = 0;
++    bool submitted = false;
++    bool transfer_only = false;
++    uint32_t timestamp_bits = 0;
++};
++
++inline braci_profile::sink & braci_vk_sink() {
++    static braci_profile::sink sink("vk");
++    return sink;
++}
++
++inline void braci_vk_untimed(braci_profile::sink & out, const braci_vk_span & span, const char * reason) {
++    out.event("copy_bytes", "\"bytes\":%" PRIu64 ",\"direction\":\"%s\",\"reason\":\"%s\"",
++                         span.bytes, span.direction, reason);
++}
++
++inline int braci_vk_begin_span(braci_profile::sink & out, VkDevice device, VkCommandBuffer command, uint32_t timestamp_bits, bool transfer_only,
++                               std::unique_ptr<braci_vk_queries> & state, const char * direction, uint64_t bytes) {
++    const braci_vk_span span{direction, bytes};
++    if (timestamp_bits == 0 || timestamp_bits > 64) {
++        if (direction) {
++            braci_vk_untimed(out, span, "timestamps_unsupported");
++        }
++        return -1;
++    }
++
++    if (!state) {
++        auto queries = std::make_unique<braci_vk_queries>();
++        const VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0,
++                                         VK_QUERY_TYPE_TIMESTAMP, 2 * braci_vk_queries::capacity, 0};
++        // A diagnostic allocation failure must not stop inference or retry for
++        // every operation recorded in this command buffer.
++        if (vkCreateQueryPool(device, &info, nullptr, &queries->pool) != VK_SUCCESS) {
++            queries->pool = VK_NULL_HANDLE;
++        }
++        queries->transfer_only = transfer_only;
++        queries->timestamp_bits = timestamp_bits;
++        state = std::move(queries);
++    }
++
++    auto & queries = *state;
++    if (!queries.pool) {
++        if (direction) {
++            braci_vk_untimed(out, span, "query_pool_unavailable");
++        }
++        return -1;
++    }
++    if (queries.count == queries.capacity || (!direction && queries.compute_count == 16)) {
++        if (direction) {
++            braci_vk_untimed(out, span, "query_limit");
++        } else {
++            ++queries.dropped_compute;
++        }
++        return -1;
++    }
++    if (queries.count == 0) {
++        vkResetQueryPool(device, queries.pool, 0, 2 * queries.capacity);
++    }
++    const uint32_t slot = queries.count++;
++    queries.compute_count += direction == nullptr;
++    queries.spans[slot] = span;
++    vkCmdWriteTimestamp(command, direction ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                        queries.pool, 2 * slot);
++    return int(slot);
++}
++
++// The caller already waited for completion or is discarding unsubmitted work.
++// Keep each command buffer in its own clock domain. No calibration is assumed.
++inline void braci_vk_collect_spans(braci_profile::sink & out, VkDevice device, double period, braci_vk_queries & queries) {
++    if (queries.count == 0) {
++        return;
++    }
++    if (queries.submitted) {
++        struct sample {
++            uint64_t ticks;
++            uint64_t available;
++        };
++        std::array<sample, 2 * braci_vk_queries::capacity> samples{};
++        const auto result = vkGetQueryPoolResults(
++            device, queries.pool, 0, 2 * queries.count, sizeof(samples),
++            samples.data(), sizeof(sample), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
++
++        static std::atomic<uint64_t> next_domain{0};
++        const uint64_t domain = next_domain.fetch_add(1, std::memory_order_relaxed);
++        const uint64_t mask = UINT64_MAX >> (64 - queries.timestamp_bits);
++        const uint64_t origin = samples[0].ticks & mask;
++        for (uint32_t i = 0; i < queries.count; ++i) {
++            const auto & span = queries.spans[i];
++            const auto & a = samples[2 * i];
++            const auto & b = samples[2 * i + 1];
++            const uint64_t a_ticks = a.ticks & mask;
++            const uint64_t b_ticks = b.ticks & mask;
++            // Skip a wrapped or unordered pair, and never trust unavailable values.
++            if ((result != VK_SUCCESS && result != VK_NOT_READY) || !samples[0].available ||
++                    !a.available || !b.available || a_ticks < origin || b_ticks < a_ticks) {
++                if (span.direction) {
++                    braci_vk_untimed(out, span, "query_result_unavailable");
++                } else {
++                    ++queries.dropped_compute;
++                }
++                continue;
++            }
++
++            const long double begin = (a_ticks - origin) * static_cast<long double>(period);
++            const long double end = (b_ticks - origin) * static_cast<long double>(period);
++            if (!(0 <= begin && begin <= end && end < static_cast<long double>(UINT64_MAX))) {
++                if (span.direction) {
++                    braci_vk_untimed(out, span, "invalid_timestamp");
++                } else {
++                    ++queries.dropped_compute;
++                }
++                continue;
++            }
++
++            const char * queue = queries.transfer_only ? "transfer" : "compute";
++            const uint64_t begin_ns = uint64_t(begin);
++            const uint64_t end_ns = uint64_t(end);
++            if (span.direction) {
++                out.event("copy", "\"clock\":\"gpu:cmd-%" PRIu64 "\",\"queue\":\"%s\","
++                    "\"begin_ns\":%" PRIu64 ",\"end_ns\":%" PRIu64 ",\"duration_ns\":%" PRIu64
++                    ",\"bytes\":%" PRIu64 ",\"direction\":\"%s\",\"transfer\":\"cmd-%" PRIu64 "-%u\"",
++                    domain, queue, begin_ns, end_ns, end_ns - begin_ns, span.bytes, span.direction, domain, i);
++            } else {
++                out.event("compute", "\"clock\":\"gpu:cmd-%" PRIu64 "\",\"queue\":\"%s\","
++                    "\"begin_ns\":%" PRIu64 ",\"end_ns\":%" PRIu64, domain, queue, begin_ns, end_ns);
++            }
++        }
++        if (queries.dropped_compute) {
++            out.event("coverage", "\"clock\":\"gpu:cmd-%" PRIu64 "\",\"dropped_compute\":%u",
++                                  domain, queries.dropped_compute);
++        }
++    }
++    queries.count = 0;
++    queries.compute_count = 0;
++    queries.dropped_compute = 0;
++    queries.submitted = false;
++}
++
++#endif
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp b/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
+index 322b9e7..28e3955 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
+@@ -528,5 +528,5 @@ static void ggml_vk_buffer_write_nc_async(ggml_backend_vk_context * ctx, vk_cont
+ }
+
+-bool ggml_vk_buffer_write_2d_async(vk_context subctx, vk_buffer& dst, size_t offset, const void * src, size_t spitch, size_t dpitch, size_t width, size_t height, bool sync_staging) {
++bool ggml_vk_buffer_write_2d_async(vk_context subctx, vk_buffer& dst, size_t offset, const void * src, size_t spitch, size_t dpitch, size_t width, size_t height, bool sync_staging, const char * braci_direction) {
+     VK_LOG_DEBUG("ggml_vk_buffer_write_2d_async(" << width << ", " << height << ")");
+     // Check if src is pinned memory
+@@ -553,5 +553,9 @@ bool ggml_vk_buffer_write_2d_async(vk_context subctx, vk_buffer& dst, size_t off
+
+         ggml_vk_sync_buffers(nullptr, subctx);
++        const int braci_index = braci_direction ? braci_vk_begin(subctx, braci_direction, width * height) : -1;
+         subctx->s->buffer->buf.copyBuffer(buf->buffer, dst->buffer, slices);
++        if (braci_index >= 0) {
++            braci_vk_end(subctx, braci_index, vk::PipelineStageFlagBits::eTransfer);
++        }
+         return true;
+     }
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-common.h b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+index fe0fbca..ebb1ab7 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-common.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-common.h
+@@ -51,5 +51,5 @@ void ggml_vk_host_get(const vk_device& device, const void * ptr, vk_buffer& buf,
+ void ggml_vk_ensure_sync_staging_buffer(vk_device& device, size_t size);
+ void ggml_vk_ensure_sync_staging_buffer(ggml_backend_vk_context * ctx, size_t size);
+-bool ggml_vk_buffer_write_2d_async(vk_context subctx, vk_buffer& dst, size_t offset, const void * src, size_t spitch, size_t dpitch, size_t width, size_t height, bool sync_staging = false);
++bool ggml_vk_buffer_write_2d_async(vk_context subctx, vk_buffer& dst, size_t offset, const void * src, size_t spitch, size_t dpitch, size_t width, size_t height, bool sync_staging = false, const char * braci_direction = nullptr);
+ bool ggml_vk_buffer_write_async(vk_context subctx, vk_buffer& dst, size_t offset, const void * src, size_t size, bool sync_staging = false);
+ void ggml_vk_buffer_write_2d(vk_buffer& dst, size_t offset, const void * src, size_t spitch, size_t dpitch, size_t width, size_t height);
+@@ -76,4 +76,7 @@ void ggml_vk_wait_for_fence(ggml_backend_vk_context * ctx);
+ void ggml_pipeline_request_descriptor_sets(ggml_backend_vk_context *ctx, vk_pipeline& pipeline, uint32_t n);
+ void ggml_pipeline_allocate_descriptor_sets(ggml_backend_vk_context * ctx);
++int braci_vk_begin(const vk_context & ctx, const char * direction, uint64_t bytes);
++void braci_vk_end(const vk_context & ctx, int index, vk::PipelineStageFlagBits stage);
++
+ void ggml_vk_submit(vk_context& ctx, vk::Fence fence);
+ uint32_t ggml_vk_find_queue_family_index(std::vector<vk::QueueFamilyProperties>& queue_family_props, const vk::QueueFlags& required, const vk::QueueFlags& avoid, int32_t compute_index, uint32_t min_num_queues);
+@@ -343,5 +346,9 @@ inline void ggml_vk_dispatch_pipeline(ggml_backend_vk_context* ctx, vk_context&
+     {
+         ggml_vk_debug_label dbg(subctx, pipeline->name, wg0, wg1, wg2);
++        const int braci_index = subctx->braci_compute ? braci_vk_begin(subctx, nullptr, 0) : -1;
+         subctx->s->buffer->buf.dispatch(wg0, wg1, wg2);
++        if (braci_index >= 0) {
++            braci_vk_end(subctx, braci_index, vk::PipelineStageFlagBits::eComputeShader);
++        }
+     }
+ }
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 14e8139..00a2706 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -1,4 +1,6 @@
+ #pragma once
+
++#include "braci-vulkan-profile.h"
++
+ #include "ggml-vulkan.h"
+
+@@ -340,4 +342,5 @@ struct vk_command_buffer {
+     uint64_t use_counter = 0;
+     bool in_use = false;
++    std::unique_ptr<braci_vk_queries> braci;
+ };
+
+@@ -387,4 +390,5 @@ struct vk_queue_handle_unsynchronized : vk_queue_handle {
+ struct vk_queue {
+     uint32_t queue_family_index;
++    uint32_t timestamp_bits = 0;
+     std::shared_ptr<vk_queue_handle> handle;
+
+@@ -1149,4 +1153,9 @@ inline void vk_command_pool::init(vk_device& device, vk_queue *q_) {
+ inline void vk_command_pool::destroy(vk::Device& device) {
+     device.destroyCommandPool(pool);
++    for (const auto & buffer : cmd_buffers) {
++        if (buffer.braci && buffer.braci->pool) {
++            vkDestroyQueryPool(device, buffer.braci->pool, nullptr);
++        }
++    }
+     pool = nullptr;
+     cmd_buffers.clear();
+@@ -1266,4 +1275,6 @@ struct vk_context_struct {
+
+     vk_command_pool * p {};
++    bool braci_enabled = false;
++    bool braci_compute = false;
+ };
+
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 17d3bd5..4321263 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -5,4 +5,30 @@
+ #include "ggml-common.h"
+
++static bool braci_vk_cache_bank(const ggml_tensor * tensor) {
++    constexpr char prefix[] = "moe_cache.";
++    const char * name = tensor->view_src ? tensor->view_src->name : tensor->name;
++    return std::strncmp(name, prefix, sizeof(prefix) - 1) == 0 &&
++           name[sizeof(prefix) - 1] >= '0' && name[sizeof(prefix) - 1] <= '9';
++}
++
++int braci_vk_begin(const vk_context & ctx, const char * direction, uint64_t bytes) {
++    auto & queue = *ctx->p->q;
++    auto device = queue.handle->device.lock();
++    auto & buffer = *ctx->s->buffer;
++    return braci_vk_begin_span(braci_vk_sink(), device->device, buffer.buf, queue.timestamp_bits, queue.transfer_only,
++                               buffer.braci, direction, bytes);
++}
++
++void braci_vk_end(const vk_context & ctx, int index, vk::PipelineStageFlagBits stage) {
++    const auto & buffer = *ctx->s->buffer;
++    buffer.buf.writeTimestamp(stage, vk::QueryPool(buffer.braci->pool), 2 * uint32_t(index) + 1);
++}
++
++static void braci_vk_collect(vk_device & device, vk_command_buffer & buffer) {
++    if (buffer.braci) {
++        braci_vk_collect_spans(braci_vk_sink(), device->device, device->properties.limits.timestampPeriod, *buffer.braci);
++    }
++}
++
+ static vk_device_architecture get_device_architecture(const vk::PhysicalDevice& device) {
+     vk::PhysicalDeviceProperties props = device.getProperties();
+@@ -978,5 +1004,5 @@ static vk_command_buffer* ggml_vk_create_cmd_buffer(vk_device& device, vk_comman
+         1);
+     const std::vector<vk::CommandBuffer> cmd_buffers = device->device.allocateCommandBuffers(command_buffer_alloc_info);
+-    p.cmd_buffers.push_back({ cmd_buffers.front(), 0, true });
++    p.cmd_buffers.push_back({ cmd_buffers.front(), 0, true, {} });
+     return &p.cmd_buffers[p.cmd_buffers.size()-1];
+ }
+@@ -1051,4 +1077,7 @@ void ggml_vk_submit(vk_context& ctx, vk::Fence fence) {
+             si.setPNext(&tl_submit_infos[idx]);
+             submit_infos.push_back(si);
++            if (submission.buffer->braci) {
++                submission.buffer->braci->submitted = true;
++            }
+         }
+     }
+@@ -1145,4 +1174,5 @@ std::unique_ptr<vk_queue> ggml_vk_create_aliased_queue(vk_device& device, const
+     q->queue_family_index = source->queue_family_index;
+     q->stage_flags = source->stage_flags;
++    q->timestamp_bits = source->timestamp_bits;
+     q->transfer_only = source->transfer_only;
+     q->cmd_pool.init(device, q.get());
+@@ -1155,4 +1185,9 @@ vk_context ggml_vk_create_context(ggml_backend_vk_context * ctx, vk_command_pool
+     ctx->gc.contexts.emplace_back(result);
+     result->p = &p;
++    result->braci_enabled = braci_profile::enabled() && braci_vk_sink();
++    if (result->braci_enabled) {
++        static const char * compute = std::getenv("BRACI_PROFILE_COMPUTE");
++        result->braci_compute = compute && std::strcmp(compute, "1") == 0;
++    }
+     return result;
+ }
+@@ -1192,4 +1227,5 @@ void ggml_vk_command_pool_cleanup(vk_device& device, vk_command_pool& p) {
+     // This allows us to reuse them
+     for (auto& cmd_buffer : p.cmd_buffers) {
++        braci_vk_collect(device, cmd_buffer);
+         cmd_buffer.in_use = false;
+     }
+@@ -5917,4 +5953,7 @@ vk_device ggml_vk_get_device(size_t idx) {
+         // Queues
+         device->compute_queue = ggml_vk_create_queue(device, compute_queue_family_index, 0, { vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eTransfer }, false);
++        if (vk12_features.hostQueryReset) {
++            device->compute_queue->timestamp_bits = queue_family_props[compute_queue_family_index].timestampValidBits;
++        }
+
+         // Shaders
+@@ -6035,4 +6074,7 @@ vk_device ggml_vk_get_device(size_t idx) {
+             device->transfer_queue = ggml_vk_create_queue(device, transfer_queue_family_index, transfer_queue_index, { vk::PipelineStageFlagBits::eTransfer }, true);
+
++            if (vk12_features.hostQueryReset) {
++                device->transfer_queue->timestamp_bits = queue_family_props[transfer_queue_family_index].timestampValidBits;
++            }
+             device->async_use_transfer_queue = prefers_transfer_queue || (getenv("GGML_VK_ASYNC_USE_TRANSFER_QUEUE") != nullptr);
+         } else {
+@@ -15608,5 +15650,7 @@ static void ggml_backend_vk_set_tensor_2d_async(ggml_backend_t backend, ggml_ten
+     auto dst_offset = vk_tensor_offset(tensor) + tensor->view_offs + offset;
+
+-    bool ret = ggml_vk_buffer_write_2d_async(cpy_ctx, buf, dst_offset, data, stride_data, stride_tensor, size, n_copies);
++    const char * braci_direction = cpy_ctx->braci_enabled && braci_vk_cache_bank(tensor) ? "h2d" : nullptr;
++    bool ret = ggml_vk_buffer_write_2d_async(cpy_ctx, buf, dst_offset, data, stride_data, stride_tensor,
++                                            size, n_copies, false, braci_direction);
+
+     if (!ret) {
+@@ -15629,5 +15673,9 @@ static void ggml_backend_vk_set_tensor_2d_async(ggml_backend_t backend, ggml_ten
+         }
+
++        const int braci_index = braci_direction ? braci_vk_begin(cpy_ctx, braci_direction, staging_size) : -1;
+         cpy_ctx->s->buffer->buf.copyBuffer(ctx->sync_staging->buffer, buf->buffer, slices);
++        if (braci_index >= 0) {
++            braci_vk_end(cpy_ctx, braci_index, vk::PipelineStageFlagBits::eTransfer);
++        }
+
+         if (size == stride_data) {
+@@ -15638,5 +15686,9 @@ static void ggml_backend_vk_set_tensor_2d_async(ggml_backend_t backend, ggml_ten
+             }
+         }
++        const uint64_t wait_begin = braci_direction ? braci_profile::now_ns() : 0;
+         ggml_vk_synchronize(ctx);
++        if (braci_direction) {
++            braci_vk_sink().host_wait("cache_staging_synchronize", wait_begin, braci_profile::now_ns());
++        }
+     }
+ }
+@@ -15729,7 +15781,12 @@ static bool ggml_backend_vk_cpy_tensor_async(ggml_backend_t backend_src, ggml_ba
+         vk_context compute_ctx = ggml_vk_get_compute_ctx(ctx);
+
++        const size_t bytes = ggml_nbytes(src);
++        const int braci_index = compute_ctx->braci_enabled && bytes && braci_vk_cache_bank(src) ?
++            braci_vk_begin(compute_ctx, "d2d", bytes) : -1;
+         ggml_vk_buffer_copy_async(compute_ctx, dst_buf, vk_tensor_offset(dst) + dst->view_offs,
+-                                   src_buf_ctx->dev_buffer, vk_tensor_offset(src) + src->view_offs,
+-                                   ggml_nbytes(src));
++                                   src_buf_ctx->dev_buffer, vk_tensor_offset(src) + src->view_offs, bytes);
++        if (braci_index >= 0) {
++            braci_vk_end(compute_ctx, braci_index, vk::PipelineStageFlagBits::eTransfer);
++        }
+         return true;
+     }
+@@ -15832,4 +15889,5 @@ void ggml_vk_synchronize(ggml_backend_vk_context * ctx) {
+         ctx->submit_pending = false;
+         if (cmd_buf) {
++            braci_vk_collect(ctx->device, *cmd_buf);
+             cmd_buf->in_use = false;
+             cmd_buf->buf.reset();
+@@ -18677,4 +18735,5 @@ static void ggml_backend_vk_device_event_synchronize(ggml_backend_dev_t dev, ggm
+             // Only flag for reuse if it hasn't been reused already
+             if (vkev->cmd_buffer_use_counter == vkev->cmd_buffer->use_counter) {
++                braci_vk_collect(device, *vkev->cmd_buffer);
+                 vkev->cmd_buffer->in_use = false;
+                 vkev->cmd_buffer->buf.reset();
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+index 9899c77..63ccabc 100644
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -8,7 +8,9 @@
+
+ #include "ggml-cpp.h"
++#include "../ggml/src/braci-profile.h"
+
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <cerrno>
+ #include <cmath>
+@@ -1032,4 +1034,15 @@ struct llama_moe_cache::impl {
+     // LLAMA_MOE_CACHE_TRACE: the selected experts of each slot lookup, for a simulator of the cache
+     FILE * trace = nullptr;
++    braci_profile::sink * profile = nullptr;
++    uint64_t profile_lookup = 0;
++
++    static braci_profile::sink * claim_profile_sink() {
++        static std::atomic<bool> claimed{false};
++        static braci_profile::sink sink("moe");
++        if (!sink || claimed.exchange(true, std::memory_order_relaxed)) {
++            return nullptr;
++        }
++        return &sink;
++    }
+
+     // slot maps in host memory
+@@ -1473,4 +1486,7 @@ struct llama_moe_cache::impl {
+             }
+         }
++        if (!no_alloc && braci_profile::enabled()) {
++            profile = claim_profile_sink();
++        }
+     }
+
+@@ -1853,6 +1869,10 @@ struct llama_moe_cache::impl {
+
+         ids.resize(ggml_nelements(sel));
++        const uint64_t readback_begin = profile ? braci_profile::now_ns() : 0;
+         ggml_backend_tensor_get_async(backend, sel, ids.data(), 0, ggml_nbytes(sel));
+         ggml_backend_synchronize(backend);
++        if (profile) {
++            profile->host_wait("routing_readback", readback_begin, braci_profile::now_ns(), profile_lookup);
++        }
+
+         if (trace != nullptr) {
+@@ -1925,4 +1945,20 @@ struct llama_moe_cache::impl {
+         st.bytes  += bytes;
+
++        if (profile) {
++            const size_t misses = fills.size() + cpu.size();
++            // Fingerprint the original ordered IDs, including repeated selections.
++            uint64_t route_hash = UINT64_C(0xcbf29ce484222325);
++            if (trace) {
++                for (int32_t expert : ids) {
++                    route_hash = (route_hash ^ uint32_t(expert)) * UINT64_C(0x100000001b3);
++                }
++            }
++            profile->event("lookup", "\"layer\":%d,\"path\":\"host\",\"requests\":%zu,\"hits\":%zu,"
++                           "\"misses\":%zu,\"cpu_misses\":%zu,\"upload_bytes\":%zu,\"lookup\":%" PRIu64
++                           ",\"routing\":%s,\"route_hash\":\"%016" PRIx64 "\"",
++                           il, n_hit + misses, n_hit, misses, cpu.size(), bytes, profile_lookup++,
++                           trace ? "true" : "false", route_hash);
++        }
++
+         // the next copy synchronizes the backend before it changes the slot map again
+         ggml_backend_tensor_set_async(backend, dst, l.slot_map->data, 0, ggml_nbytes(l.slot_map));

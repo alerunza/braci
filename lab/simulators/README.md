@@ -77,6 +77,13 @@ The Python `Lookup` type accepts a per-lookup overlap window for future
 timing inputs. The experimental input path has been tested with
 synthetically generated MCT1 bytes.
 
+Optionally pass `--moe-sidecars "$calibration_jsonl" "$evaluation_jsonl"`
+with `--mct1` to validate the lookup counts, layer identities, ordinals and
+ordered routing fingerprints. See the [profiler contract](../profiling/README.md).
+The simulator still reports modeled timing and uses zero overlap on MCT1
+imports. Observed marker intervals are diagnostic data and do not supply
+independent compute windows for a different allocation.
+
 The model omits stock eviction, alignment, allocator overhead, minimum
 top-k capacity, CPU fallback, and queue and transfer contention.
 Upstream `scripts/moe-cache-tune.py` already replays MCT1 with its own

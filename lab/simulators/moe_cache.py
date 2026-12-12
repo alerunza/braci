@@ -244,14 +244,17 @@ def main():
     parser.add_argument("--previous-bytes", type=int, nargs="+")
     parser.add_argument("--exact", action="store_true", help="also solve imported small cases exactly")
     parser.add_argument("--mct1", nargs=2, metavar=("CALIBRATION", "EVALUATION"))
+    parser.add_argument("--moe-sidecars", nargs=2, metavar=("CALIBRATION_JSONL", "EVALUATION_JSONL"))
     args = parser.parse_args()
     try:
+        if args.moe_sidecars and not args.mct1:
+            raise ValueError("--moe-sidecars requires --mct1")
         if args.mct1:
             from lab.simulators.mct1 import read_mct1_pair
 
             if args.bandwidth_bytes_per_second is None:
                 raise ValueError("MCT1 needs an explicit --bandwidth-bytes-per-second")
-            groups, training, held_out = read_mct1_pair(*args.mct1)
+            groups, training, held_out = read_mct1_pair(*args.mct1, sidecars=args.moe_sidecars)
             calibration = [Lookup(*row) for row in training]
             evaluation = [Lookup(*row) for row in held_out]
             source = "mct1_routing"
@@ -267,6 +270,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({"routing_source": source, "timing_source": "modeled",
+                      "routing_sidecars_verified": args.moe_sidecars is not None,
                       "budget_bytes": budget, "cost": asdict(cost),
                       "previous_capacity_bytes": args.previous_bytes or [0] * len(groups),
                       "policies": policies}, indent=2))

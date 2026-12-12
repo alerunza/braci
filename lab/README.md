@@ -31,3 +31,11 @@ The original eight tests passed before the simulator revision. The current
 suite has 19 tests. The byte-budget solver was checked against exhaustive
 enumeration on small synthetic cases. The MCT1 importer was validated
 using generated binary input. No Qwen4 routing or timing data was used.
+
+The profiler patch adds native MoE counters, Vulkan copy markers, host wait
+scopes, and opt-in dispatch markers. The lab passed 25 Python tests, a
+GPU-free C++ recorder test using mock Vulkan queries, and a syntax check
+of the MoE source. Syntax-only checks including Vulkan-Hpp exceeded the
+450 MB compiler cap. The full Vulkan translation unit and GPU behavior
+remain to be verified in the isolated build after Phase 2B. No inference
+or throughput measurements were collected.

@@ -1,0 +1,34 @@
+# Local weights, upstream checkouts and build products
+*.gguf
+*.gguf_file
+*.safetensors
+*.onnx
+*.pt
+*.pth
+/models/
+/runtimes/
+/build*/
+/downloads/
+/artifacts/
+
+# Environments and local caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.cache/
+
+# Credentials, private configuration and unreviewed output
+.env
+.env.*
+!.env.example
+.ssh/
+.aws/
+id_rsa*
+id_ed25519*
+*.key
+*.pem
+*.log
+/logs/
+/results/private/
+/results/unsanitized/

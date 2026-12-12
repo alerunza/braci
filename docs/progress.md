@@ -1,5 +1,27 @@
 # Progress
 
+## 2026-12-12 · Phase 1A
+
+Started at `7da2c9f`. The maintainer approved the local CPU control and an
+external workspace. The [experiment report](cpu-baseline.md) contains the
+commands, effective versions, raw data, warnings, affinity correction and
+interpretation. The [source notes](sources.md) explain the model size label.
+
+- Verified the pinned llama.cpp checkout and Qwen control SHA-256. Built
+  locally in `~/ai/engines` with the existing toolchain. Stored the GGUF
+  in `~/ai/models` and local diagnostics and caches in `~/ai/cache`.
+  No system packages, GPU settings or services changed.
+- Recorded 54 CPU timing samples across six thread counts. Six threads led
+  both prompt tests. Four gave the highest median generation rate. Keep
+  six as the reference for a comparable Vulkan control.
+- Arithmetic and the isolated C check passed. Both C retrieval prompts
+  failed consistently, including after explicit batch affinity. Kept all
+  preliminary runs. No local Qwen4 or GPU inference has run.
+
+Next, review the Vulkan development headers and request approval before
+installing any packages. Keep the CPU build and repeat the same model,
+prompts and settings for the next comparison.
+
 ## 2026-12-12 · Phase 0
 
 Started on a clean `main` at `b274cdddc1fb4c0eee759c793d2a2b0e58738084`.
@@ -33,7 +55,7 @@ metadata and one 256-byte range request.
   API and the pinned range URL succeeded. Release endpoints for ds4 and
   q36 returned 404, so the review uses source commits.
 
-### Next decision
+### Decision pending at the end of Phase 0
 
 Review the CPU-only control first. It requires the pinned llama.cpp source,
 a local build and one 491400064-byte Qwen control file. Check the build

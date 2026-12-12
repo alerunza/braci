@@ -1,9 +1,9 @@
 # First experiments on Navi 10
 
-Proposed protocol, pending review. [Inventory](../results/inventory/2026-12-12.md)
-and [upstream evidence](sources.md) are the inputs. No local speed or quality
-results exist yet. The initial question is whether selected reads of a large
-embedding table can preserve Q4 quality at usable latency on this host.
+The [inventory](../results/inventory/2026-12-12.md) and [upstream evidence](sources.md)
+inform the experiment order. The [CPU control](cpu-baseline.md) tests the
+measurement process first. A later question is whether selected reads of a
+large embedding table can preserve Q4 quality at usable latency on this host.
 
 ## What fits
 
@@ -44,7 +44,7 @@ layer sizes and architecture metadata before predicting a working set.
 
 ## Sequence and decision points
 
-1. **CPU control.** After approval, use the pinned llama.cpp revision and
+1. **CPU control.** Use the pinned llama.cpp revision and
    the official Qwen2.5-Coder 0.5B Q4_K_M file (491400064 bytes). Verify the
    SHA-256, load at 8192 tokens, one sequence, six threads, no GPU offload.
    Check for coherent output and a known-answer prompt. Record baseline memory
@@ -80,20 +80,12 @@ allocations on that heap. Recheck immediately before each run. Skip a run if
 peak allocations cannot be bounded credibly. Stop on shrinking margins, swap
 growth, sustained paging stalls, driver errors or loss of desktop responsiveness.
 
-## Build outline for later review
+## Build isolation
 
-From the pinned source checkout, use distinct build trees with GNU Make.
-These commands have not been executed. Capture actual compiler versions,
-CMake cache, flags, binary version, help and device listing with each build.
-
-```bash
-cmake -S . -B build-cpu -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-  -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
-  -DGGML_NATIVE=ON -DGGML_CPU=ON -DGGML_VULKAN=OFF -DGGML_HIP=OFF
-cmake --build build-cpu --target llama-cli llama-bench -j 4
-build-cpu/bin/llama-cli --help
-build-cpu/bin/llama-bench --help
-```
+The [CPU build script](../scripts/build-llama.sh) pins the checkout, compiler
+options and targets. Keep the CMake cache and compile commands with the build
+outside the repository. Record the compiler and binary versions, check the
+installed help and list available devices before each experiment.
 
 For the second build use `build-vulkan` and `-DGGML_VULKAN=ON`.
 Check `llama-cli --list-devices` and the installed help before selecting

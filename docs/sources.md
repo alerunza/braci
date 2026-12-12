@@ -1,20 +1,21 @@
-# Phase 0 sources
+# Sources and revisions
 
 Reviewed 2026-12-12 CET. GitHub links pin the exact source reviewed.
 Release labels are the GitHub latest-release endpoint responses, independent
 of these branch commits. All four repositories reported MIT for their code.
-No upstream code was built or run. Check bundled licenses before distribution.
+Phase 0 involved source inspection only. [Phase 1A](cpu-baseline.md) uses the
+pinned llama.cpp CPU build. Check bundled licenses before distribution.
 
 ## Backends
 
 - **[llama.cpp](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/README.md)**, latest release endpoint `v1.1.1`.
-  Proposed baseline at `441c2309d1ba6f28b2d493b23e308e68211c081c`.
+  CPU baseline at `441c2309d1ba6f28b2d493b23e308e68211c081c`.
   The [build guide](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/docs/build.md) and [Vulkan CMake file](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/ggml/src/ggml-vulkan/CMakeLists.txt)
   require Vulkan development files, glslc and SPIRV-Headers for that backend.
   The [backend](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/ggml/src/ggml-vulkan/ggml-vulkan.cpp) recognizes RDNA 1.
   The [architecture table](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/llama-arch.cpp) includes qwen2 and qwen4exp.
   See [CLI options](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/tools/cli/README.md) and [benchmark definitions](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/tools/llama-bench/README.md).
-  Local execution and operator coverage remain untested.
+  Local Vulkan execution and qwen4exp operator coverage remain untested.
 - **[Strata](https://github.com/Niko1221/Strata/blob/7db50583baa0cb355bcb156cd51651260c771546/README.md)**, latest release endpoint `v0.2.29`.
   Its [older GPU guide](https://github.com/Niko1221/Strata/blob/7db50583baa0cb355bcb156cd51651260c771546/docs/OLDER_GPUS.md) explicitly discusses a manual
   HIP build targeting gfx1010 with ROCm 7.14 community wheels. This differs
@@ -41,8 +42,9 @@ at `1:1.4.363.0-1` during review. Recheck Omarchy package versions before any ch
 ## Weight manifests
 
 Read the public Hugging Face model API (`GET /api/models/{owner}/{repo}?blobs=true`).
-Sizes and SHA-256 values come from upstream metadata. No complete files were
-downloaded or hashed locally. Verify every file with `sha256sum` after approval.
+Sizes and SHA-256 values come from upstream metadata. The control file passed
+local size and SHA-256 verification during Phase 1A. No complete Qwara files
+have been downloaded. Verify each file with `sha256sum` after approval.
 The cards declare Apache-2.0. Review base model terms before redistribution.
 
 **[Control](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/tree/ebb2015119c907b064c512bf053e945850b5875f)** — Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF,
@@ -50,6 +52,20 @@ revision `ebb2015119c907b064c512bf053e945850b5875f`. Official Qwen conversion
 of Qwen2.5-Coder-0.5B-Instruct, qwen2, advertised context 32768.
 `qwen2.5-coder-0.5b-instruct-q4_k_m.gguf` is 491400064 bytes.
 SHA-256 `1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32`.
+
+The verified GGUF v3 header gives `general.name = Qwen2.5 Coder 0.5B Instruct AWQ`,
+`general.size_label = 0.5B`, 24 blocks, embedding width 896 and file type
+15 (Q4_K_M). The [Qwen2 classifier](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/src/models/qwen2.cpp#L6-L8)
+labels 24-block models with widths other than 1024 as 1B. This explains
+`qwen2 1B Q4_K - Medium` in the benchmark output. Identify runs by hash.
+
+Summing the dimension products in the GGUF tensor directory gives 630167424
+stored values. Both output and token embedding matrices have shape [896, 151936].
+The [type IDs](https://github.com/ggml-org/llama.cpp/blob/441c2309d1ba6f28b2d493b23e308e68211c081c/ggml/include/ggml.h)
+map to 133 Q5_0, 121 F32, 13 Q8_0, 12 Q6_K and 12 Q4_K tensors. The
+485452288-byte tensor region plus 5947776 bytes of aligned header and
+metadata accounts for the complete file. The quantization label alone
+cannot describe this mix.
 
 **[Target](https://huggingface.co/Qwara/Qwen4-35B-A3B-Unsloth-abliterated-GGUF/tree/987ba302abee8db97868336d394f06eb517776a1)** — Qwara/Qwen4-35B-A3B-Unsloth-abliterated-GGUF,
 revision `987ba302abee8db97868336d394f06eb517776a1`, qwen4exp.

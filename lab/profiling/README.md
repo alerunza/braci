@@ -6,6 +6,13 @@ streams have separate event IDs. Use one process and one MoE cache context
 per capture and give each execution its own directory and filename prefix.
 Keep the native MCT1 file with its matching MoE sidecar.
 
+## Current limitations
+
+The MoE source passed a syntax check and the Vulkan recorder passed a
+GPU-free test with mock queries. Full Vulkan compilation and validation
+during real inference are pending. The profiler's runtime overhead has
+yet to be measured.
+
 ## Capture controls
 
 Set these variables only when a diagnostic execution is authorized.

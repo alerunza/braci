@@ -3,7 +3,6 @@
 import argparse
 from collections import defaultdict
 import curses
-import http.client
 import json
 import math
 from os import fstat
@@ -13,25 +12,14 @@ from statistics import median
 import time
 
 
-GIB = 1024**3
-MIB = 1024**2
-NA = "N/A"
-RUNTIME_METRICS = {
-    "llamacpp:prompt_tokens_seconds": "prefill",
-    "llamacpp:predicted_tokens_seconds": "decode",
-}
+from monitor.dashboard import History, dashboard, draw, palette
+from monitor.runtime import Runtime, number, parse_metrics, recorded_model
+
+
 CACHE_SUMMARY = re.compile(
     r"^llama_moe_cache: ubatch +(?:<=|>) 8: hits = (\d+), misses = (\d+)"
     r".*?, uploaded = (\d+(?:\.\d+)?) MiB$"
 )
-
-
-def number(value):
-    if type(value) is int and value >= 0:
-        return value
-    if type(value) is float and math.isfinite(value) and value >= 0:
-        return value
-    return None
 
 
 def read_text(path):
@@ -46,38 +34,6 @@ def read_int(path):
         return int(read_text(path).strip())
     except ValueError:
         return None
-
-
-def parse_metrics(text):
-    metrics = {}
-    for line in text.splitlines():
-        fields = line.split()
-        if len(fields) >= 2 and fields[0] in RUNTIME_METRICS:
-            try:
-                value = number(float(fields[1]))
-            except ValueError:
-                continue
-            if value is not None:
-                metrics[RUNTIME_METRICS[fields[0]]] = value
-    return metrics
-
-
-def fetch_metrics(port):
-    if port is None:
-        return {}
-    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=0.25)
-    try:
-        connection.request("GET", "/metrics", headers={"Connection": "close"})
-        response = connection.getresponse()
-        if response.status == 200:
-            payload = response.read(64 * 1024 + 1)
-            if len(payload) <= 64 * 1024:
-                return parse_metrics(payload.decode("ascii"))
-    except (OSError, http.client.HTTPException, UnicodeError):
-        pass
-    finally:
-        connection.close()
-    return {}
 
 
 def cpu_ticks(text):
@@ -261,15 +217,16 @@ class Replay:
         requests = [row for row in requests if isinstance(row, dict)] if isinstance(requests, list) else []
         self.timing_label = ("Recorded request medians" if len(requests) > 1 else "Recorded request timings")
         if requests:
-            self.timing_label += f"  ·  {len(requests)} requests"
+            self.timing_label += f"  ·  {len(requests)} request" + ("s" if len(requests) > 1 else "")
         self.timing = {}
         for key, field in (("prefill", "pp_tps"), ("decode", "tg_tps"), ("ttft_ms", "ttft_ms")):
             values = [value for row in requests if (value := number(row.get(field))) is not None]
             if values:
                 self.timing[key] = median(values)
+        log = read_text(directory / "runtime.txt")
+        self.model = recorded_model(log)
         self.profile = profile.sample(replay=True)
         if not profile.files:
-            log = read_text(directory / "runtime.txt")
             matches = [match.groups() for line in log.splitlines() if (match := CACHE_SUMMARY.match(line))]
             if matches:
                 self.profile = {"moe_source": "recorded llama.cpp summary",
@@ -289,6 +246,7 @@ class Replay:
             "cpu_mc": row.get("cpu_tctl_mc"), "gpu_edge_mc": row.get("gpu_edge_mc"),
             "gpu_junction_mc": row.get("gpu_junction_mc"), "gpu_mem_mc": row.get("gpu_memory_mc"),
             "power_average_uw": row.get("gpu_power_uw"),
+            **self.model,
             **self.timing,
             **self.profile,
         }
@@ -299,83 +257,48 @@ def scale(value, factor):
     return value * factor if value is not None else None
 
 
-def fmt(value, unit, divisor=1, digits=1):
-    value = number(value)
-    return NA if value is None else f"{value / divisor:.{digits}f}{unit}"
-
-
 def lines(data, title, runtime_label, *, replay=False):
-    def f(key, unit, div=1, digits=1):
-        return fmt(data.get(key), unit, div, digits)
-
-    def pair(used, total):
-        return f"{f(used, ' GiB', GIB, 2)} / {f(total, ' GiB', GIB, 2)}"
-
-    hits, misses = number(data.get("hits")), number(data.get("misses"))
-    rate = 100 * hits / (hits + misses) if hits is not None and misses is not None and hits + misses else None
-    power = (f("power_average_uw", " W", 10**6) + " avg"
-             if number(data.get("power_average_uw")) is not None else f("power_input_uw", " W", 10**6))
-    uploaded = (f("reported_mib", " MiB") + " reported" if "reported_mib" in data
-                else f("upload_bytes", " MiB", MIB) + (" planned" if "upload_bytes" in data else ""))
-    scope = " · capture totals" if replay else ""
-    return [
-        f"braci monitor  |  {title}", "",
-        f"CPU  {f('cpu_busy', '%')}    Tctl  {f('cpu_mc', ' °C', 1000)}",
-        f"RAM  {pair('ram_used', 'ram_total')} used    {f('ram_available', ' GiB', GIB, 2)} available",
-        f"Swap {pair('swap_used', 'swap_total')} used",
-        f"GPU  {f('gpu_busy', '%')}    VRAM  {pair('vram_used', 'vram_total')}    Power  {power}",
-        f"GPU temperatures   edge {f('gpu_edge_mc', ' °C', 1000)}   junction {f('gpu_junction_mc', ' °C', 1000)}   memory {f('gpu_mem_mc', ' °C', 1000)}",
-        "",
-        runtime_label,
-        f"Prefill {f('prefill', ' tok/s', digits=2)}    Decode {f('decode', ' tok/s', digits=2)}    TTFT {f('ttft_ms', ' ms')}",
-        "",
-        f"MoE  {data.get('moe_source', NA)}" + (scope if "moe_source" in data else ""),
-        f"Hits {f('hits', '', digits=0)}    Misses {f('misses', '', digits=0)}    Hit rate {fmt(rate, '%')}    Upload {uploaded}",
-        f"Vulkan copies  {data.get('vk_source', NA)}" + (scope if "vk_source" in data else ""),
-        f"H2D {f('h2d', ' MiB', MIB)}    D2D {f('d2d', ' MiB', MIB)}    D2H {f('d2h', ' MiB', MIB)}    Timed {f('timed_bytes', ' MiB', MIB)}",
-        "",
-        f"Collector per refresh   CPU {f('collector_cpu_ms', ' ms', digits=3)}   wall {f('collector_wall_ms', ' ms', digits=3)}",
-    ]
+    history = History()
+    history.append(data, replay=replay)
+    sections = dashboard(data, history, 108, runtime_label, replay=replay)
+    return [f"braci monitor  /  {title}", *["".join(text for text, _ in row).rstrip() for row in sections]]
 
 
-def sample_live(telemetry, profile, port):
+def sample_live(telemetry, profile, runtime):
     started = time.perf_counter_ns()
     cpu = time.process_time_ns()
-    data = {**telemetry.sample(), **fetch_metrics(port), **profile.sample()}
+    data = {**telemetry.sample(), **runtime.sample(), **profile.sample()}
     data["collector_cpu_ms"] = (time.process_time_ns() - cpu) / 10**6
     data["collector_wall_ms"] = (time.perf_counter_ns() - started) / 10**6
     return data
 
 
-def paint(screen, rows, footer):
-    screen.erase()
-    height, width = screen.getmaxyx()
-    for y, row in enumerate(rows[:max(0, height - 1)]):
-        row = "".join(c if c.isprintable() else " " for c in row)
-        screen.addnstr(y, 0, row, max(0, width - 1), curses.A_BOLD if y == 0 else 0)
-    if height > 0 and width > 1:
-        screen.addnstr(height - 1, 0, footer, width - 1)
-    screen.refresh()
+SCROLL = {curses.KEY_UP: -1, curses.KEY_DOWN: 1, curses.KEY_PPAGE: -10, curses.KEY_NPAGE: 10}
 
 
 def live_loop(screen, sample, label, interval):
+    history, styles, offset = History(), palette(), 0
     while True:
         started = time.monotonic()
-        rows = lines(sample(), "LIVE", label)
-        paint(screen, rows, "q quit")
+        data = sample()
+        history.append(data)
+        offset = draw(screen, data, history, "LIVE", label, "q quit", styles, offset)
         while (remaining := started + interval - time.monotonic()) > 0:
             screen.timeout(max(1, math.ceil(remaining * 1000)))
             key = screen.getch()
             if key in (ord("q"), 27):
                 return
-            if key == curses.KEY_RESIZE:
-                paint(screen, rows, "q quit")
+            if key in SCROLL or key == curses.KEY_RESIZE:
+                offset = draw(screen, data, history, "LIVE", label, "q quit",
+                              styles, offset + SCROLL.get(key, 0))
 
 
 def replay_loop(screen, replay):
     index, paused = 0, False
     last = len(replay.samples) - 1
     deadline = None
+    styles, offset = palette(), 0
+    history, previous = History(), None
     while True:
         now = time.monotonic()
         if not paused and index < last:
@@ -385,11 +308,21 @@ def replay_loop(screen, replay):
                 index += 1
                 if index < last:
                     deadline += (replay.timeline[index + 1] - replay.timeline[index]) / 1000
+        if previous != index:
+            limit = history.rows.maxlen
+            if previous is None or index < previous or index - previous >= limit:
+                history.rows.clear()
+                start = max(0, index - limit + 1)
+            else:
+                start = previous + 1
+            for sample in range(start, index + 1):
+                history.append(replay.sample(sample), replay=True)
+            previous = index
         title = f"REPLAY  {replay.name}  {replay.timeline[index] / 1000:.2f}s  [{index + 1}/{last + 1}]"
         if paused or index == last:
             title += "  paused" if paused else "  end"
-        paint(screen, lines(replay.sample(index), title, replay.timing_label, replay=True),
-              "q quit  ·  space pause/play  ·  ←/→ step")
+        offset = draw(screen, replay.sample(index), history, title, replay.timing_label,
+                      "q quit  ·  space play/pause  ·  ←→ step", styles, offset, replay=True)
         screen.timeout(max(1, math.ceil((deadline - now) * 1000)) if not paused and index < last else -1)
         key = screen.getch()
         if key in (ord("q"), 27):
@@ -403,12 +336,15 @@ def replay_loop(screen, replay):
         elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
             index = min(last, max(0, index + (1 if key == curses.KEY_RIGHT else -1)))
             paused, deadline = True, None
+        elif key in SCROLL:
+            offset += SCROLL[key]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay", type=Path, help="directory with run.json and samples.jsonl")
     parser.add_argument("--port", type=int, help="llama-server /metrics on 127.0.0.1")
+    parser.add_argument("--completion-json", type=Path, help="latest final response JSON from an existing client")
     parser.add_argument("--card", help="AMD DRM card such as card1")
     parser.add_argument("--profile-prefix", type=Path, help="base path for .moe.jsonl and .vk.jsonl")
     parser.add_argument("--interval", type=float, default=1.0, help="live refresh interval in seconds")
@@ -420,8 +356,8 @@ def main():
         parser.error("--port must be between 1 and 65535")
     if args.card and not re.fullmatch(r"card\d+", args.card):
         parser.error("--card must use the form cardN")
-    if args.replay and (args.port is not None or args.card):
-        parser.error("--port and --card are live-only")
+    if args.replay and (args.port is not None or args.card or args.completion_json):
+        parser.error("--port, --card and --completion-json are live-only")
     profile = Profile(args.profile_prefix)
     try:
         if args.replay:
@@ -433,12 +369,12 @@ def main():
                 curses.wrapper(replay_loop, replay)
         else:
             telemetry = LinuxTelemetry(args.card)
+            runtime = Runtime(args.port, args.completion_json)
 
             def sample():
-                return sample_live(telemetry, profile, args.port)
+                return sample_live(telemetry, profile, runtime)
 
-            label = (f"llama-server /metrics averages  ·  localhost:{args.port}" if args.port
-                     else "llama-server /metrics  ·  configure --port")
+            label = f"llama-server :{args.port}" if args.port else "Local telemetry  ·  --port for runtime"
             if args.once:
                 print("\n".join(lines(sample(), "LIVE", label)))
             else:

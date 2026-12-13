@@ -1,5 +1,107 @@
 # Progress
 
+## 2026-12-13 · Phase 3 competitive baseline
+
+The [interactive log excerpt](../results/raw/20261213T110738Z-interactive/events.txt)
+shows 1893 tokens at 8.24 tok/s, then 2048 at 8.18 tok/s on task 1476,
+consistent with the configured output limit. The later cancellation was
+task 4188 in prefill. The server was healthy with zero service memory
+stalls and no OOM. Stopped the idle user unit before tuning.
+
+[Results and reproduction](competitive.md) cover eight untraced loads
+(96/104 exact requests), one separate trace and two blocked preflights.
+All eight exact failures were JSON whitespace differences. The frozen
+Allocator throughput reference is stock llama.cpp 441c2309d1ba, selective
+41-layer placement, four threads on mask 0–11, batch 128/128, no MoE
+cache. Median decode was 19.82 tok/s over 12 matched sequence requests.
+Keep the seven-layer control for strict compact output. The 37-block
+trace reproduced 515 hits, 14285 misses and 27919220736 uploaded bytes
+in stock replay. The 128 MiB cache could not retain the working set.
+
+Resumption used offline checks only. The original Phase 2B evidence
+and runtime are unchanged. Phase 4 has not started.
+
+## 2026-12-13 · Interactive server safety stop and recovery
+
+At 10:28:22 UTC the session supervisor terminated llama-server after
+system-wide full memory pressure exceeded 200 ms in 20 sample intervals
+(about two seconds). The last response finished 32.15 seconds earlier
+at 156 tokens. At shutdown the host had 6.50 GiB available RAM, 5.36 GiB
+global VRAM used and unchanged swap usage of 4 KiB. No OOM kill, GPU
+reset or server crash was recorded. Vulkan buffer size warnings belonged
+to the previous process during its planned shutdown. The original
+samples do not identify which workload caused the pressure spike.
+
+Two recovery launches stopped before inference because system swap rose
+from 4 to 24 KiB and then to 28 KiB. The latter had service swap blocked.
+The first GGUF had 9.5 GiB cached after the second stop. For the next
+launch the local helper used POSIX_FADV_DONTNEED on both weight files
+before startup and on the first shard during loading only. No global
+cache purge was performed. The successful load took 28.2 seconds. These
+observations do not isolate the effect of the cache advice.
+
+The interactive supervisor now accepts up to 28 KiB of pre-existing
+system swap after a five-second stability check. The transient unit uses
+`MemorySwapMax=0`. Any swap growth or new swap-out, low RAM or VRAM,
+excessive pressure or temperature still triggers a stop. A bounded
+diagnostic window records both service and system pressure on failure.
+The chat retained 8192 context tokens and a 2048-token output default.
+The same 156-token check passed again. No direct link to the new output
+limit was observed. Long conversations remain unverified.
+
+Private journal extracts, launcher snapshots, checksums and recovery
+checks are under `~/ai/cache/braci/diagnostics/20261213T102822Z/`.
+Keep these host-specific files outside version control. The Phase 2B
+benchmark, its 4 KiB entry limit and all recorded results are unchanged.
+
+## 2026-12-13 · Interactive chat generation limit
+
+Reproduced the 128-token cutoff directly via `/v1/chat/completions`
+without a client token limit. Changed only `-n 128` to `-n 2048` in
+the external chat supervisor `~/ai/cache/braci/serve-2b.py` and ran
+`systemctl --user restart braci-qwen4.service`. Compared process
+arguments before and after restart. The 8192-token context, resource
+guards and Phase 2B benchmark configuration remain unchanged.
+
+On the same build and weights described below, both checks used the
+Phase 2B sequence prompt with the upper bound changed from 20 to 55.
+The first request stopped at 128 tokens (`length`). The second returned
+the complete expected sequence in 156 tokens (`stop`). The slot reported
+`n_predict=2048`. This checks the default limit and successful generation
+beyond 128 tokens. Full-length output and long conversations remain untested.
+
+## 2026-12-13 · Local interactive check before Phase 3
+
+Rechecked both [Phase 2B](phase-2b.md) GGUF hashes. Built the missing
+`llama-server` executable with `cmake --build ~/ai/engines/build-vulkan-441c2309d1ba -j 2 --target llama-server`.
+The original llama.cpp, ggml, Vulkan and server implementation libraries
+retained their SHA-256 hashes. The build omitted embedded assets, so
+`--path` served the official llama-ui b13171 distribution locally
+(archive SHA-256 `8525cdeb1f53da0e4169c08741d1681771071531cfc8381f3080fae7a045b03c`).
+
+The transient user service `braci-qwen4.service` ran the session-local
+`python3 -B -u ~/ai/cache/braci/serve-2b.py` supervisor. It reused the
+Phase 2B preflight and resource stops, applying the 240 s timeout only
+to startup. Server settings included `--offline --host 127.0.0.1 --port 8080
+--cors-origins localhost --ui --metrics`, one 8192-token slot, seven
+GPU layers, six threads on CPUs 0–5, direct I/O, lazy loading, F16 KV,
+64-token batches and microbatches, greedy sampling and a 128-token
+default output limit. Prompt caching and Flash Attention were disabled.
+
+The embedded template added 13 system tokens even with reasoning off.
+The first arithmetic response included unwanted reasoning text. A local
+`--chat-template-file` copy skipped that added system block for text
+chat with reasoning off and no tools. The two short prompts rendered
+byte-for-byte as in `scripts/run-qwen4.py`. The chat API then returned
+exactly `42` and `731`. Verified HTTP 200 for health, UI and entry scripts,
+model listing and metrics, HTTP 403 for a foreign origin, and a single
+loopback listener. Monitor revision `3bfa963` read live rates with
+`python3 -B -m monitor.braci_monitor --port 8080 --card card1 --once`
+from the separate monitor worktree. Stop with
+`systemctl --user stop braci-qwen4.service`. These checks do not establish
+long-chat stability or revise baseline throughput. Await user feedback
+before Phase 3.
+
 ## 2026-12-12 · Phase 2B short-run baseline
 
 Reverified both complete Q4 files with `bash scripts/fetch-qwen4.sh`.

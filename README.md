@@ -15,6 +15,13 @@ six CPU threads. Both placements failed the same two code retrieval tasks.
 These controls establish the measurement procedure. No original optimization
 has been proposed for approval or validated.
 
+**Phase 3 · Competitive baseline.** Selective tensor placement with stock
+llama.cpp reached 19.82 decode tokens/s on the same short sequence
+(12 requests across four loads). Two coding checks passed. The tool
+selection returned the expected JSON object with extra whitespace,
+failing the compact format requirement. Keep the original control for
+that requirement.
+
 **Phase 2B · First Qwen4 baseline.** Stock llama.cpp loaded the verified
 UD-Q4_K_M model with an 8,192-token context and seven requested GPU layers.
 Three launches returned 15/15 correct answers on short checks. Across nine
@@ -23,6 +30,7 @@ was 8.37 tokens/s. Full-context stability and quality remain open.
 The proposed research target is a 20% gain over tuned stock software,
 subject to maintainer agreement and quality, resource and energy checks.
 
+- [Phase 3 · Stock reference, coding checks and expert traffic](docs/competitive.md)
 - [Phase 2B · Measurements, failed load and native MoE trace](docs/phase-2b.md)
 - [Research roadmap and decision criteria](docs/roadmap.md)
 - [Phase 2A · Qwen4 memory budget and blockers](docs/phase-2a.md)

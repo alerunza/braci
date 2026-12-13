@@ -1,0 +1,33 @@
+2026-12-13T11:16:27+00:00
+16.0 GT/s PCIe
+16
+MemAvailable:   25390012 kB
+SwapTotal:       8388604 kB
+SwapFree:        8388576 kB
+pswpout 7
+oom_kill 0
+some avg10=0.00 avg60=0.00 avg300=0.00 total=2877737
+full avg10=0.00 avg60=0.00 avg300=0.00 total=2875381
+amd_iommu_0
+breakpoint
+cpu
+ibs_fetch
+ibs_op
+kprobe
+msr
+power
+power_core
+software
+tracepoint
+uprobe
+pcie_bw unavailable
+2026-12-13T11:16:29+00:00
+16.0 GT/s PCIe
+16
+MemAvailable:   25373508 kB
+SwapTotal:       8388604 kB
+SwapFree:        8388576 kB
+pswpout 7
+oom_kill 0
+some avg10=0.00 avg60=0.00 avg300=0.00 total=2877737
+full avg10=0.00 avg60=0.00 avg300=0.00 total=2875381

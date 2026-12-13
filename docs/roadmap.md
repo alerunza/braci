@@ -1,6 +1,6 @@
 # Research roadmap
 
-Revised 2026-12-12. [Progress](progress.md) records completed work and
+Revised 2026-12-13. [Progress](progress.md) records completed work and
 [methodology](methodology.md) defines how to evaluate a change.
 
 ## Two ways to judge progress
@@ -29,7 +29,7 @@ agree on a different primary metric and threshold before evaluation.
 | 1B · Complete | Does Vulkan actually run the control? | [Matched comparison](vulkan-baseline.md). Both placements failed the two longer C lookups |
 | 2A · Complete | Can we load the Q4 target safely? | [Tensor inventory and allocation budget](phase-2a.md). Both files verified. Recheck headroom before every load |
 | 2B · Complete | Can we reproduce one stable local run? | [Three launches and short correctness checks](phase-2b.md) at 8K capacity. Buffered load stopped. Direct I/O succeeded |
-| 3 | What can existing software achieve? | Tune stock with a fixed search budget. Freeze the best eligible configuration and document applicable alternatives in [related work](related-work.md) |
+| 3 · Complete | What can existing software achieve? | [Stock throughput reference](competitive.md) frozen at 19.82 tok/s. Keep the seven-layer control for strict compact JSON |
 | 4 | Where does time or energy actually go? | Profile the frozen baseline. Quantify one unresolved cost, its variability, profiler overhead and the largest plausible gain |
 | 5 | Is there a testable gap? | Check prior work including open patches. Write a focused proposal, predeclare acceptance and failure rules, and obtain maintainer agreement |
 | 6 | Can a minimal change address the cost? | Implement only the approved mechanism, with tests, a bypass and a clean upstream reference |

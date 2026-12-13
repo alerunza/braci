@@ -1,0 +1,26 @@
+2026-12-13T10:38:16.142072+00:00 1.02.781.214 I slot      release: id  0 | task 16 | stop processing: n_tokens = 191, truncated = 0
+2026-12-13T11:04:04.169887+00:00 26.50.809.452 I slot print_timing: id  0 | task 1476 | n_gen =   1893, tg =   8.24 t/s, tg_3s =   6.95 t/s
+2026-12-13T11:04:24.776792+00:00 27.11.416.342 I slot print_timing: id  0 | task 1476 | prompt eval time =   54952.23 ms /  1348 tokens (   40.77 ms per token,    24.53 tokens per second)
+2026-12-13T11:04:24.776792+00:00 27.11.416.345 I slot print_timing: id  0 | task 1476 |        eval time =  250247.46 ms /  2048 tokens (  122.25 ms per token,     8.18 tokens per second)
+2026-12-13T11:04:24.777278+00:00 27.11.416.444 I slot      release: id  0 | task 1476 | stop processing: n_tokens = 3395, truncated = 0
+2026-12-13T11:06:27.995772+00:00 29.14.635.328 W srv          stop: cancel task, id_task = 4188
+2026-12-13T11:06:28.332688+00:00 29.14.972.198 I slot      release: id  0 | task 4188 | stop processing: n_tokens = 2368, truncated = 0
+2026-12-13T11:07:49.915972+00:00 Stopped [systemd-run] /usr/bin/python3 -B -u $AI_ROOT/cache/braci/serve-2b.py.
+Sun Dec 13 11:07:48 UTC 2026
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+some avg10=0.00 avg60=0.00 avg300=0.00 total=0
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+0
+some avg10=0.00 avg60=0.00 avg300=0.00 total=2877708
+full avg10=0.00 avg60=0.00 avg300=0.00 total=2875353
+pswpin 0
+pswpout 7
+oom_kill 0
+{"status":"ok"}
+[(False, 2048)]

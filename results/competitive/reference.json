@@ -1,0 +1,57 @@
+{
+  "scope": "Stock sequence throughput only. Retain base/ref for exact compact JSON.",
+  "runs": [
+    "20261213T111752Z-p3-dense",
+    "20261213T112035Z-p3-dense",
+    "20261213T112238Z-p3-dense",
+    "20261213T112441Z-p3-dense"
+  ],
+  "requests": 12,
+  "layout": "dense",
+  "profile": "fourwide",
+  "context": 8192,
+  "control": {
+    "engine": "441c2309d1ba6f28b2d493b23e308e68211c081c",
+    "sha256": [
+      "5df262e43d7f198698bad5e84b41959eaa2b5f0a2328f5b9692455a32f2e0b88",
+      "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    ],
+    "argv": [
+      "taskset",
+      "-c",
+      "0-11",
+      "$CLIENT",
+      "$AI_ROOT/models/Qwen4-35B-A3B-Unsloth-abliterated-GGUF/Qwen4-35B-A3B-UD-Q4_K_M-abliterated-00001-of-00002.gguf",
+      "41",
+      "blk\\.([1-9]|[12][0-9]|3[0-7])\\.ffn_.*_exps\\.weight",
+      "4:128:128:0:0:0",
+      "<|im_start|>user\nList the integers from 1 through 20 inclusive, in ascending order, separated by single spaces. Output only the numbers.<|im_end|>\n<|im_start|>assistant\n<think></think>"
+    ]
+  },
+  "units": {
+    "pp": "tokens/s",
+    "tg": "tokens/s",
+    "ttft_ms": "ms",
+    "wall_ms": "ms"
+  },
+  "pp": {
+    "median": 27.01737460128362,
+    "minimum": 18.540974547644915,
+    "maximum": 27.431804640343348
+  },
+  "tg": {
+    "median": 19.822208807503138,
+    "minimum": 18.372122923253702,
+    "maximum": 20.03273507537872
+  },
+  "ttft_ms": {
+    "median": 1332.9914965,
+    "minimum": 1312.832486,
+    "maximum": 1942.187697
+  },
+  "wall_ms": {
+    "median": 3860.22353,
+    "minimum": 3819.876371,
+    "maximum": 4661.910394
+  }
+}

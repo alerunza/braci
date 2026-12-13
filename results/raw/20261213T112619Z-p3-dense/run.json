@@ -1,0 +1,120 @@
+{
+  "utc": "2026-12-13T11:26:19.661314+00:00",
+  "run_id": "20261213T112619Z-p3-dense",
+  "kernel": "7.3.6-17-omarchy",
+  "engine": "441c2309d1ba6f28b2d493b23e308e68211c081c",
+  "hashes": [
+    "5df262e43d7f198698bad5e84b41959eaa2b5f0a2328f5b9692455a32f2e0b88",
+    "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  ],
+  "cli": {
+    "verify": false,
+    "trace": true,
+    "cpus": "0-11",
+    "layout": "dense",
+    "jobs": [
+      "fourcache/seq"
+    ]
+  },
+  "requests": [
+    {
+      "profile": "fourcache",
+      "task": "seq",
+      "start_ns": 51012264225519,
+      "end_ns": 51022718862365,
+      "prompt": 36,
+      "generated": 50,
+      "eos": true,
+      "init_ms": 74.893126,
+      "ttft_ms": 2274.295574,
+      "pp": 15.832714034524885,
+      "tg": 6.16288394788534,
+      "wall_ms": 10379.728462,
+      "correct": true,
+      "answer": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20"
+    }
+  ],
+  "stop": null,
+  "argv": [
+    "taskset",
+    "-c",
+    "0-11",
+    "$CLIENT",
+    "$AI_ROOT/models/Qwen4-35B-A3B-Unsloth-abliterated-GGUF/Qwen4-35B-A3B-UD-Q4_K_M-abliterated-00001-of-00002.gguf",
+    "41",
+    "blk\\.([1-9]|[12][0-9]|3[0-7])\\.ffn_.*_exps\\.weight",
+    "4:128:128:0:128:0",
+    "<|im_start|>user\nList the integers from 1 through 20 inclusive, in ascending order, separated by single spaces. Output only the numbers.<|im_end|>\n<|im_start|>assistant\n<think></think>"
+  ],
+  "fit": {
+    "fourcache": {
+      "cmd": [
+        "$AI_ROOT/engines/build-vulkan-441c2309d1ba/bin/llama-fit-params",
+        "-m",
+        "$AI_ROOT/models/Qwen4-35B-A3B-Unsloth-abliterated-GGUF/Qwen4-35B-A3B-UD-Q4_K_M-abliterated-00001-of-00002.gguf",
+        "--offline",
+        "--load-mode",
+        "dio",
+        "--lazy-mode",
+        "on",
+        "--no-host",
+        "--no-repack",
+        "-c",
+        "8192",
+        "-b",
+        "128",
+        "-ub",
+        "128",
+        "-fa",
+        "off",
+        "-t",
+        "4",
+        "-ngl",
+        "41",
+        "-fitp",
+        "on",
+        "--moe-cache-mib",
+        "128",
+        "--moe-cache-cpu-share",
+        "0",
+        "-ot",
+        "blk\\.([1-9]|[12][0-9]|3[0-7])\\.ffn_.*_exps\\.weight=CPU"
+      ],
+      "log": "0.00.021.338 I llama_fit_params: printing estimated memory in MiB to stdout (device, model, context, compute) ...\nVulkan0 3517 387 228 \nHost 29460 2 8 \n",
+      "vram_mib": 4132
+    }
+  },
+  "initial": {
+    "cpu0_khz": 3384660,
+    "cpu1_khz": 1723944,
+    "cpu2_khz": 4091055,
+    "cpu3_khz": 4090535,
+    "cpu4_khz": 4089624,
+    "cpu5_khz": 4092328,
+    "cpu6_khz": 3293341,
+    "cpu7_khz": 3527631,
+    "cpu8_khz": 1723944,
+    "cpu9_khz": 4111585,
+    "cpu10_khz": 4021017,
+    "cpu11_khz": 1723944,
+    "gpu_power_uw": 9000000,
+    "gpu_edge_mc": 46000,
+    "gpu_junction_mc": 46000,
+    "gpu_clock_hz": 71000000,
+    "mem_info_vram_used": 1624182784,
+    "mem_info_gtt_used": 140181504,
+    "gpu_busy_percent": 4,
+    "cpu_tctl_mc": 53250,
+    "gpu_memory_mc": 46000,
+    "nvme_mc": 31850,
+    "available_kib": 25274896,
+    "swap_kib": 28,
+    "nvme_sectors": 1454976344,
+    "full_us": 2875410
+  },
+  "budget": 6697291776,
+  "total": 8573157376,
+  "min_device_gib": 6.148828125,
+  "pswpout": 7,
+  "exit": 0
+}

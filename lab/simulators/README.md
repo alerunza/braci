@@ -89,3 +89,24 @@ top-k capacity, CPU fallback, and queue and transfer contention.
 Upstream `scripts/moe-cache-tune.py` already replays MCT1 with its own
 stock-oriented cache model. The lab compares allocation policies against
 one shared simplified model.
+
+## Phase 4 dispatch and trace separation
+
+`lab.simulators.dispatch` scores preassigned CPU and GPU misses for one
+lookup. Costs are input nanoseconds. It bounds hidden uploads by work on
+resident GPU experts and bounds CPU/GPU overlap separately. Activation
+and merge costs are explicit. Tests use synthetic inputs exclusively.
+The estimator has no cache mutation or policy search.
+
+For Phase 4 experiments, freeze capture files and the prompt split before
+fitting. Pass `--split-manifest split.json` with `--mct1 CALIBRATION VALIDATION`.
+A version 1 manifest contains `version: 1` and entries `calibration`
+and `validation`. Each entry has a `run_id`, a `trace_sha256` for the
+MCT1 file, and a `prompts` array of SHA-256 digests of the exact rendered
+prompt bytes. Log those digests at capture time. The checker verifies
+both trace hashes and rejects shared runs, identical trace content and
+shared prompts. It cannot independently verify prompt hashes against
+MCT1. Keep paraphrases or prompts from the same template family in one
+partition when designing the split. Fit coefficients, select candidates
+and set acceptance criteria using calibration only. Use validation once
+for the frozen choices and retain all outcomes.

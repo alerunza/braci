@@ -5,6 +5,7 @@
 
 static unsigned resets = 0;
 static unsigned timestamp_writes = 0;
+static unsigned query_reads = 0;
 static bool create_failed = false;
 static bool wrap = false;
 static bool unavailable = false;
@@ -32,6 +33,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdWriteTimestamp(
 VKAPI_ATTR VkResult VKAPI_CALL vkGetQueryPoolResults(
     VkDevice, VkQueryPool, uint32_t first, uint32_t count, size_t, void * dst,
     VkDeviceSize stride, VkQueryResultFlags flags) {
+    ++query_reads;
     assert(first == 0 && stride == 2 * sizeof(uint64_t));
     assert(flags == (VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT));
     auto * values = static_cast<uint64_t *>(dst);
@@ -82,4 +84,21 @@ int main() {
     assert(begin("h2d", 512) == -1 && state && !state->pool);
     create_failed = false;
     assert(begin("h2d", 1024) == -1 && !state->pool);
+
+    state.reset();
+    assert(begin("h2d", 32, 64) == 0);
+    const unsigned before = query_reads;
+    braci_vk_collect_spans(out, VK_NULL_HANDLE, 2.0, *state);
+    assert(query_reads == before && state->count == 0);
+
+    for (unsigned i = 0; i < 16; ++i) {
+        assert(begin(nullptr, 0, 64) == static_cast<int>(i));
+    }
+    assert(begin(nullptr, 0, 64) == -1);
+    for (unsigned i = 16; i < 64; ++i) {
+        assert(begin("h2d", 16, 64) == static_cast<int>(i));
+    }
+    assert(begin("h2d", 16, 64) == -1);
+    collect();
+    assert(query_reads == before + 1 && state->dropped_compute == 0);
 }

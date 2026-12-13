@@ -25,3 +25,8 @@ The profiler passed offline Python tests, a GPU-free C++ test with mock
 Vulkan queries and a syntax check of the MoE source. See the [post-Phase 3
 validation plan](profiling/validation-plan.md) for the pending Vulkan build
 and real inference checks. Profiler overhead remains unmeasured.
+
+The [Phase 4 preparation](profiling/phase-4-preparation.md) records the
+Vulkan review, stock fallback behavior and evidence needed to compare
+dispatch costs. Offline validation includes synthetic dispatch cases
+and a manifest check for separate calibration and validation traces.

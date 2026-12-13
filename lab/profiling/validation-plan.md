@@ -47,4 +47,36 @@ and retain the Phase 3 stock build.
    instrumentation validation and reserve optimization evaluation for a
    separately approved experiment.
 
-No build, inference or benchmark was run for this plan.
+## Additional gates from the Phase 4 review
+
+- Run a diagnostic build with Vulkan validation if the validation layer is
+  already available. Treat query lifetime, reset, invalid stage or
+  pending-command-buffer messages as failures. Exercise repeated command
+  buffer reuse and cache uploads. Cover compute-queue copies and a
+  separate transfer queue if selected and supported. Keep the serialized
+  plus separate-transfer combination outside the initial smoke test.
+- For numerical validation, feed the same fixed token prefixes into
+  stock, patched-off and patched-on builds with the same placement.
+  Save selected output-position logits from `llama_get_logits_ith` as
+  JSONL with `request`, zero-based `position` and `logits` in vocabulary
+  order. Start with exact comparison. If stock repeatability requires a
+  tolerance, declare it using stock controls before profiling. Fail on
+  missing rows, nonfinite values, changed argmax or excess error. Check
+  generated output separately with the saved task expectations.
+- For overhead, alternate off/on and on/off for at least three matched
+  pairs per mode. Use equal prompt and output token counts and cache
+  state. Record wall time as the primary overhead metric. Run one
+  comparison of native MCT1 alone versus native MCT1 plus braci, with
+  compute markers off. Run a separate comparison with markers enabled.
+  Use one JSONL file per comparison with unique `pair`, `off_ns` and
+  `on_ns` fields. Record coverage and any failed or excluded runs.
+  Predeclare the overhead tolerance before collecting data.
+
+```sh
+python3 -B -m lab.profiling.validation logits stock.jsonl patched-on.jsonl
+python3 -B -m lab.profiling.validation overhead matched-wall-pairs.jsonl
+```
+
+See the [source review](phase-4-preparation.md) for timestamp limitations
+and the stock fallback policy. No runtime build, inference or benchmark
+was run for this plan.

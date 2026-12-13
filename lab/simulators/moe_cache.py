@@ -245,15 +245,20 @@ def main():
     parser.add_argument("--exact", action="store_true", help="also solve imported small cases exactly")
     parser.add_argument("--mct1", nargs=2, metavar=("CALIBRATION", "EVALUATION"))
     parser.add_argument("--moe-sidecars", nargs=2, metavar=("CALIBRATION_JSONL", "EVALUATION_JSONL"))
+    parser.add_argument("--split-manifest", help="verify distinct runs and prompt hashes for an MCT1 pair")
     args = parser.parse_args()
     try:
-        if args.moe_sidecars and not args.mct1:
-            raise ValueError("--moe-sidecars requires --mct1")
+        if (args.moe_sidecars or args.split_manifest) and not args.mct1:
+            raise ValueError("--moe-sidecars and --split-manifest require --mct1")
         if args.mct1:
             from lab.simulators.mct1 import read_mct1_pair
 
             if args.bandwidth_bytes_per_second is None:
                 raise ValueError("MCT1 needs an explicit --bandwidth-bytes-per-second")
+            if args.split_manifest:
+                from lab.simulators.split import verify_split
+
+                verify_split(args.split_manifest, *args.mct1)
             groups, training, held_out = read_mct1_pair(*args.mct1, sidecars=args.moe_sidecars)
             calibration = [Lookup(*row) for row in training]
             evaluation = [Lookup(*row) for row in held_out]
@@ -271,6 +276,7 @@ def main():
         parser.error(str(error))
     print(json.dumps({"routing_source": source, "timing_source": "modeled",
                       "routing_sidecars_verified": args.moe_sidecars is not None,
+                      "split_manifest_verified": args.split_manifest is not None,
                       "budget_bytes": budget, "cost": asdict(cost),
                       "previous_capacity_bytes": args.previous_bytes or [0] * len(groups),
                       "policies": policies}, indent=2))

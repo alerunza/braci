@@ -18,8 +18,10 @@ python3 -B -m lab.profiling.trace lab/profiling/synthetic.jsonl
 python3 -B -m lab.simulators.moe_cache --budget-mib 4
 ```
 
-The simulator and importer were checked on synthetic inputs. The profiler
-passed the offline Python tests, a GPU-free C++ test with mock Vulkan
-queries and a syntax check of the MoE source. The full Vulkan build and
-validation during real inference are pending. There are no measured
-performance or profiler overhead results for this branch.
+The [Phase 2B MCT1 replay](simulators/phase-2b-mct1.md) checks the importer
+against real routing from one block. Policy results use modeled costs.
+
+The profiler passed offline Python tests, a GPU-free C++ test with mock
+Vulkan queries and a syntax check of the MoE source. See the [post-Phase 3
+validation plan](profiling/validation-plan.md) for the pending Vulkan build
+and real inference checks. Profiler overhead remains unmeasured.
